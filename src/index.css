@@ -1,0 +1,94 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #002423;
+  --color-primary-container: #073b3a;
+  --color-secondary: #4d6716;
+  --color-secondary-container: #ceee8e;
+  --color-surface: #fef9ef;
+  --color-surface-low: #f8f3e9;
+  --color-surface-high: #ede8de;
+  --color-on-surface: #1d1c16;
+  --color-on-surface-variant: #404848;
+  --font-sans: "Inter", sans-serif;
+  --font-display: "Plus Jakarta Sans", sans-serif;
+}
+
+:root {
+  font-family: "Inter", sans-serif;
+  color: #1d1c16;
+  background: #fef9ef;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+
+  --primary: #002423;
+  --primary-container: #073b3a;
+  --secondary: #4d6716;
+  --lime: #ceee8e;
+  --surface: #fef9ef;
+  --surface-low: #f8f3e9;
+  --surface-high: #ede8de;
+  --text: #1d1c16;
+  --muted: #59615e;
+  --white: #ffffff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  scroll-behavior: smooth;
+  scroll-padding-top: 92px;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--surface);
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button,
+a,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  color: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid #8eac41;
+  outline-offset: 3px;
+}
+
+a {
+  color: inherit;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+::selection {
+  background: #ceee8e;
+  color: #002423;
+}
