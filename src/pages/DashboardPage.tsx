@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   Leaf,
   LogOut,
+  MessageCircle,
   Package,
   Plus,
   Settings,
@@ -35,9 +36,11 @@ import { useBookingStore, type DemoTransaction } from '../store/bookings'
 import ProductCard from '../components/ProductCard'
 import { usePlatformSettings } from '../store/platformSettings'
 import { useProductStore } from '../store/products'
+import { getUnreadMessageCount, useMessageStore } from '../store/messages'
 import { useStudentSession } from '../store/studentSession'
 import { useWishlistStore } from '../store/wishlist'
 import { bookingStatusLabels, formatBookingDate, getBookingPartyRole } from '../utils/booking'
+import { createConversationContext } from '../utils/messaging'
 
 const sampleListingIds = ['canon-eos-1500d', 'decathlon-cycle', 'casio-fx991ex', 'raymond-blazer']
 
@@ -65,6 +68,7 @@ const sampleBookings = [
 const workspaceLinks = [
   { to: '/dashboard', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/my-bookings', label: 'My Bookings', icon: ShoppingBag },
+  { to: '/messages', label: 'Messages', icon: MessageCircle },
   { to: '/my-listings', label: 'My Listings', icon: Package },
   { to: '/wishlist', label: 'Wishlist', icon: Heart },
   { to: '/transactions', label: 'Transactions', icon: Wallet },
@@ -85,11 +89,14 @@ function DashboardPage() {
   const products = useProductStore((state) => state.products)
   const removeProduct = useProductStore((state) => state.removeProduct)
   const bookings = useBookingStore((state) => state.bookings)
+  const conversations = useMessageStore((state) => state.conversations)
+  const openConversation = useMessageStore((state) => state.openConversation)
   const transactions = useBookingStore((state) => state.transactions)
   const notifications = useBookingStore((state) => state.notifications)
   const unreadNotifications = notifications.filter((notification) =>
     notification.recipientEmail.toLowerCase() === student?.email.toLowerCase() && !notification.readAt,
   ).length
+  const unreadMessages = student ? getUnreadMessageCount(conversations, student.email) : 0
   const myBookings = useMemo(
     () => bookings
       .filter((booking) => getBookingPartyRole(booking, student?.email ?? '') !== null)
@@ -158,6 +165,16 @@ function DashboardPage() {
     window.setTimeout(() => setNotice(''), 3500)
   }
 
+  const startConversation = (booking?: (typeof bookings)[number], productId?: string) => {
+    if (!student) return
+    const product = products.find((item) => item.id === (booking?.productId ?? productId))
+    const result = openConversation(createConversationContext(student, product, booking))
+    if (result.ok) navigate(`/messages/${result.conversation.id}`)
+    else showNotice(result.reason === 'self_message'
+      ? 'You cannot message yourself about your own listing.'
+      : 'Could not open this demonstration conversation.')
+  }
+
   const handleLogout = () => {
     logout()
     navigate('/', { replace: true })
@@ -198,6 +215,7 @@ function DashboardPage() {
               <Icon size={18} /><span>{label}</span>
               {label === 'Wishlist' && wishlistIds.length > 0 && <small>{wishlistIds.length}</small>}
               {label === 'Notifications' && unreadNotifications > 0 && <small>{unreadNotifications}</small>}
+              {label === 'Messages' && unreadMessages > 0 && <small>{unreadMessages}</small>}
             </NavLink>
           ))}
         </nav>
@@ -270,7 +288,7 @@ function DashboardPage() {
                   <div className="dashboard-panel-heading"><div><h2>Rental lifecycle</h2><p>Your live local booking requests and status updates.</p></div><Link className="panel-bottom-link" to="/my-bookings">Manage all <ArrowRight size={14} /></Link></div>
                   {myBookings.length ? <div className="lifecycle-booking-list">{myBookings.slice(0, 4).map((booking) => {
                     const role = getBookingPartyRole(booking, student?.email ?? '')
-                    return <article key={booking.id}><div><strong>{booking.productName}</strong><span>{role === 'lender' ? 'Incoming request' : 'Your rental'} · {bookingStatusLabels[booking.status]}</span><small>{booking.durationLabel} · {formatBookingDate(booking.startAt, booking.plan)}</small></div><Link className="button button-light" to={`/rental/${booking.id}`}>Open</Link></article>
+                    return <article key={booking.id}><div><strong>{booking.productName}</strong><span>{role === 'lender' ? 'Incoming request' : 'Your rental'} · {bookingStatusLabels[booking.status]}</span><small>{booking.durationLabel} · {formatBookingDate(booking.startAt, booking.plan)}</small></div><button className="button button-light" type="button" onClick={() => startConversation(booking)}><MessageCircle size={14} /> Message</button><Link className="button button-light" to={`/rental/${booking.id}`}>Open</Link></article>
                   })}</div> : <div className="lifecycle-empty">No rental requests or bookings yet.</div>}
                 </DashboardPanel>
                 <DashboardPanel>
@@ -284,7 +302,7 @@ function DashboardPage() {
                           <div><strong>{booking.productName}</strong><span>{isReturn ? formatBookingDate(booking.endAt, booking.plan) : formatBookingDate(booking.startAt, booking.plan)}</span></div>
                           <p>{booking.pickupLocation} · {isReturn ? 'Return' : 'Pickup'}</p>
                           <small>{bookingStatusLabels[booking.status]} · {getBookingPartyRole(booking, student?.email ?? '') === 'lender' ? `Renter: ${booking.studentName}` : `Lender: ${booking.lenderName}`}</small>
-                          <div className="upcoming-actions"><Link to={`/rental/${booking.id}`}><ArrowRight size={13} /> Manage rental</Link></div>
+                          <div className="upcoming-actions"><button type="button" onClick={() => startConversation(booking)}><MessageCircle size={13} /> Message</button><Link to={`/rental/${booking.id}`}><ArrowRight size={13} /> Manage rental</Link></div>
                         </div>
                       </article>
                     })}
@@ -300,7 +318,7 @@ function DashboardPage() {
                           <small>{booking.duration} · deposit shown separately</small>
                           <div className="upcoming-actions">
                             <Link to={`/product/${product.id}`}><ArrowRight size={13} /> View sample item</Link>
-                            <button type="button" onClick={() => showNotice('Messaging is simulated in this demo.')}><Bell size={13} /> Message</button>
+                            <button type="button" onClick={() => startConversation(undefined, product.id)}><MessageCircle size={13} /> Message</button>
                           </div>
                         </div>
                       </article>
@@ -369,6 +387,7 @@ function DashboardPage() {
                       {(booking.status === 'expired' || pendingExpired) && role === 'renter' && <Link className="button button-dark" to={`/booking/${booking.productId}`}>Book again</Link>}
                       {!['pending_payment', 'expired'].includes(booking.status) && <Link className="button button-dark" to={`/rental/${booking.id}`}>{role === 'lender' && booking.status === 'pending_approval' ? 'Review request' : 'Manage rental'}</Link>}
                       {product && <Link className="button button-light" to={`/product/${booking.productId}`}>View item</Link>}
+                      <button className="button button-light" type="button" onClick={() => startConversation(booking)}><MessageCircle size={14} /> Message</button>
                     </div>
                   </article>
                 })}
@@ -381,7 +400,7 @@ function DashboardPage() {
                   return <article className="booking-summary-card" key={booking.productId}>
                     <div className="booking-summary-image"><Package size={23} /><img src={product.image} alt={product.name} onError={(event) => event.currentTarget.classList.add('is-broken')} /></div>
                     <div><span className="sample-pill">Sample booking</span><h2>{product.name}</h2><p>{booking.duration} · {booking.date}</p><p>Handover: {booking.location}</p><small>Sample campus peer · {booking.renter}</small></div>
-                    <Link className="button button-light" to={`/product/${product.id}`}>View item <ArrowRight size={14} /></Link>
+                    <div className="booking-summary-actions"><button className="button button-light" type="button" onClick={() => startConversation(undefined, product.id)}><MessageCircle size={14} /> Message</button><Link className="button button-light" to={`/product/${product.id}`}>View item <ArrowRight size={14} /></Link></div>
                   </article>
                 })}
               </div>

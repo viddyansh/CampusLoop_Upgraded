@@ -9,6 +9,7 @@ export type StudentProfile = {
   email: string
   university: string
   verified: boolean
+  avatarUrl?: string
 }
 
 type StudentIdentity = Omit<StudentProfile, 'verified'>
@@ -19,7 +20,8 @@ function isStudentIdentity(value: unknown): value is StudentIdentity {
   return typeof value.fullName === 'string' &&
     typeof value.email === 'string' &&
     isValidUpesStudentEmail(value.email) &&
-    typeof value.university === 'string'
+    typeof value.university === 'string' &&
+    (!('avatarUrl' in value) || typeof value.avatarUrl === 'string')
 }
 
 function isVerifiedStudent(value: unknown): value is StudentProfile {

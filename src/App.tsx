@@ -11,6 +11,7 @@ import DashboardPage from './pages/DashboardPage'
 import ExplorePage from './pages/ExplorePage'
 import LandingPage from './pages/LandingPage'
 import ListItemPage from './pages/ListItemPage'
+import MessagesPage from './pages/MessagesPage'
 import NotificationsPage from './pages/NotificationsPage'
 import ProductDetailsPage from './pages/ProductDetailsPage'
 import RentalDetailPage from './pages/RentalDetailPage'
@@ -75,6 +76,8 @@ function AppRoutes() {
         <Route path="/rental/:bookingId" element={<ProtectedRoute><RentalDetailPage /></ProtectedRoute>} />
         <Route path="/transactions" element={<ProtectedRoute><TransactionsPage /></ProtectedRoute>} />
         <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
+        <Route path="/messages" element={<ProtectedRoute><MessagesPage /></ProtectedRoute>} />
+        <Route path="/messages/:conversationId" element={<ProtectedRoute><MessagesPage /></ProtectedRoute>} />
         <Route path="/my-listings" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
         <Route path="/my-bookings" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
         <Route path="/wishlist" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />

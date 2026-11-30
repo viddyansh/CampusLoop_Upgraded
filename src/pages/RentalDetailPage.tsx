@@ -1,16 +1,18 @@
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
   BadgeCheck,
   MapPin,
+  MessageCircle,
   Package,
   ShieldCheck,
 } from 'lucide-react'
 import { formatRupees } from '../data/products'
 import { useBookingStore, type BookingActionResult } from '../store/bookings'
+import { useMessageStore } from '../store/messages'
 import { useProductStore } from '../store/products'
 import { useStudentSession } from '../store/studentSession'
 import {
@@ -19,6 +21,7 @@ import {
   formatBookingDate,
   getBookingPartyRole,
 } from '../utils/booking'
+import { createConversationContext } from '../utils/messaging'
 
 const paymentStatusLabels = {
   unpaid: 'Not paid',
@@ -30,6 +33,7 @@ const paymentStatusLabels = {
 
 function RentalDetailPage() {
   const { bookingId } = useParams()
+  const navigate = useNavigate()
   const student = useStudentSession((state) => state.student)
   const bookings = useBookingStore((state) => state.bookings)
   const transactions = useBookingStore((state) => state.transactions)
@@ -37,6 +41,7 @@ function RentalDetailPage() {
   const issueReturnOtp = useBookingStore((state) => state.issueReturnOtp)
   const completeReturn = useBookingStore((state) => state.completeReturn)
   const raiseDispute = useBookingStore((state) => state.raiseDispute)
+  const openConversation = useMessageStore((state) => state.openConversation)
   const products = useProductStore((state) => state.products)
   const booking = bookings.find((item) => item.id === bookingId)
   const [pickupCode, setPickupCode] = useState('')
@@ -89,6 +94,14 @@ function RentalDetailPage() {
     if (result.ok) setReturnCode('')
   }
 
+  const messageOtherParty = () => {
+    const result = openConversation(createConversationContext(student, product, booking))
+    if (result.ok) navigate(`/messages/${result.conversation.id}`)
+    else setFeedback(result.reason === 'self_message'
+      ? 'You cannot message yourself.'
+      : 'Could not open this local demonstration conversation.')
+  }
+
   return (
     <main className="rental-flow-page">
       <div className="rental-flow-container">
@@ -100,6 +113,10 @@ function RentalDetailPage() {
 
         <div className="rental-detail-layout">
           <div className="rental-detail-main">
+            <section className="rental-flow-card rental-message-card">
+              <div><strong>Coordinate this rental</strong><p>Message the {isRenter ? 'lender' : 'renter'} about this demonstration booking.</p></div>
+              <button type="button" className="button button-light" onClick={messageOtherParty}><MessageCircle size={15} /> Message {isRenter ? booking.lenderName : booking.studentName}</button>
+            </section>
             <section className="rental-flow-card rental-item-card">
               <div className="rental-item-image"><Package size={24} /><img src={product?.image ?? booking.productImage} alt={product?.name ?? booking.productName} onError={(event) => event.currentTarget.classList.add('is-broken')} /></div>
               <div><span className="sample-pill">Demonstration booking</span><h2>{product?.name ?? booking.productName}</h2><p>{product?.description ?? 'Saved listing information for this demonstration booking.'}</p><small><MapPin size={13} /> {booking.pickupLocation}</small></div>

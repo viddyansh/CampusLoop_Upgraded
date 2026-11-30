@@ -18,7 +18,10 @@ import {
 import { formatRupees, lenderEarnings, productCommission } from '../data/products'
 import { usePlatformSettings } from '../store/platformSettings'
 import { useProductStore } from '../store/products'
+import { useMessageStore } from '../store/messages'
+import { useStudentSession } from '../store/studentSession'
 import { useWishlistStore } from '../store/wishlist'
+import { createConversationContext } from '../utils/messaging'
 
 const galleryPhotos = [
   'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=1200&q=80',
@@ -64,6 +67,8 @@ export default function ProductDetailsPage() {
   const products = useProductStore((state) => state.products)
   const commissionPercent = usePlatformSettings((state) => state.commissionPercent)
   const product = products.find((item) => item.id === id)
+  const student = useStudentSession((state) => state.student)
+  const openConversation = useMessageStore((state) => state.openConversation)
   const productIds = useWishlistStore((state) => state.productIds)
   const toggleWishlist = useWishlistStore((state) => state.toggle)
   const [today] = useState(() => dateOffset(0))
@@ -120,6 +125,21 @@ export default function ProductDetailsPage() {
         pickupLocation: pickupSpot,
       },
     })
+  }
+
+  const contactLender = () => {
+    if (!student) {
+      navigate(`/messages?productId=${encodeURIComponent(product.id)}`)
+      return
+    }
+    const result = openConversation(createConversationContext(student, product))
+    if (result.ok) {
+      navigate(`/messages/${result.conversation.id}`)
+    } else {
+      showToast(result.reason === 'self_message'
+        ? 'You cannot message yourself about your own listing.'
+        : 'Could not open this demonstration conversation.')
+    }
   }
 
   return (
@@ -238,7 +258,7 @@ export default function ProductDetailsPage() {
                 </button>
                 <p className="no-payment-note">Next, choose hourly, daily, or weekly pricing and confirm your dates. Payment is simulated.</p>
               </form>
-              <button className="contact-lender-button" type="button" onClick={() => showToast('Messaging is simulated and is not connected to a real lender.')}>
+              <button className="contact-lender-button" type="button" onClick={contactLender}>
                 <MessageCircle size={16} /> Message sample lender
               </button>
               <div className="booking-trust-row"><span><ShieldCheck size={15} /> Deposit kept separate</span><span><BadgeCheck size={15} /> Demo profile</span></div>

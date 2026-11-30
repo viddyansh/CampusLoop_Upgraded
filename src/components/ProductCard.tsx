@@ -17,7 +17,7 @@ function ProductImage({ product }: { product: Product }) {
   return (
     <div className={`product-image${failed ? ' image-failed' : ''}`}>
       {failed && <div className="image-fallback" aria-label={`${product.name} image unavailable`}><FallbackIcon size={34} /></div>}
-      {!failed && <img src={product.image} alt={product.name} loading="lazy" onError={() => setFailed(true)} />}
+      {!failed && <img src={product.image} alt={product.name} loading={product.id === 'canon-eos-1500d' ? 'eager' : 'lazy'} decoding="async" onError={() => setFailed(true)} />}
     </div>
   )
 }

@@ -23,6 +23,7 @@ export type Product = {
   availabilityEnd?: string
   rentalRules?: string[]
   createdBy?: string
+  ownerAvatarUrl?: string
 }
 
 export type RentalPlan = 'hourly' | 'daily' | 'weekly'

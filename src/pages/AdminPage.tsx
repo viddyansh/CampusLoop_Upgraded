@@ -17,6 +17,7 @@ import {
   LogOut,
   MapPin,
   Menu,
+  MessageCircle,
   Package,
   Pause,
   Play,
@@ -44,6 +45,7 @@ import {
 import { formatRupees } from '../data/products'
 import { useBookingStore } from '../store/bookings'
 import { useAdminSession } from '../store/adminSession'
+import { useMessageStore } from '../store/messages'
 import { usePlatformSettings } from '../store/platformSettings'
 import { useProductStore } from '../store/products'
 import { UPES_STUDENT_EMAIL_DOMAIN } from '../utils/studentEmail'
@@ -56,6 +58,7 @@ type AdminSection =
   | 'listings'
   | 'bookings'
   | 'reports'
+  | 'messages'
   | 'disputes'
   | 'transactions'
   | 'analytics'
@@ -119,6 +122,7 @@ const navigation: { key: AdminSection; label: string; path: string; icon: typeof
   { key: 'listings', label: 'Product Listings', path: '/admin/listings', icon: Package },
   { key: 'bookings', label: 'Booking Management', path: '/admin/bookings', icon: ShoppingBag },
   { key: 'reports', label: 'Reported Listings', path: '/admin/reports', icon: Flag },
+  { key: 'messages', label: 'Reported Conversations', path: '/admin/messages', icon: MessageCircle },
   { key: 'disputes', label: 'Dispute Management', path: '/admin/disputes', icon: Gavel },
   { key: 'transactions', label: 'Transaction History', path: '/admin/transactions', icon: Receipt },
   { key: 'analytics', label: 'Revenue Analytics', path: '/admin/analytics', icon: BarChart3 },
@@ -215,6 +219,8 @@ export default function AdminPage() {
   const demoBookings = useBookingStore((state) => state.bookings)
   const demoTransactions = useBookingStore((state) => state.transactions)
   const resolveDispute = useBookingStore((state) => state.resolveDispute)
+  const conversations = useMessageStore((state) => state.conversations)
+  const reviewReportedConversation = useMessageStore((state) => state.reviewReportedConversation)
   const [menuOpen, setMenuOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [statusState, setStatusState] = useState({ section: 'overview', value: 'All' })
@@ -295,6 +301,15 @@ export default function AdminPage() {
     matchesSearch(query, report.id, report.product, report.reporter, report.reason) &&
     (statusFilter === 'All' || report.status === statusFilter),
   ), [query, reports, statusFilter])
+  const reportedConversations = useMemo(() => conversations.filter((conversation) => conversation.report), [conversations])
+  const visibleConversationReports = useMemo(() => reportedConversations.filter((conversation) => {
+    const report = conversation.report
+    if (!report) return false
+    const participantNames = conversation.participants.map((participant) => `${participant.fullName} ${participant.email}`)
+    const status = report.status === 'open' ? 'Open' : 'Reviewed'
+    return matchesSearch(query, conversation.id, conversation.product.name, report.reportedBy, report.reason, ...participantNames) &&
+      (statusFilter === 'All' || status === statusFilter)
+  }), [query, reportedConversations, statusFilter])
   const visibleDisputes = useMemo(() => disputes.filter((dispute) =>
     matchesSearch(query, dispute.id, dispute.product, dispute.renter, dispute.lender, dispute.reason) &&
     (statusFilter === 'All' || dispute.status === statusFilter),
@@ -344,6 +359,13 @@ export default function AdminPage() {
     showNotice(`Sample report marked ${status.toLowerCase()}.`)
   }
 
+  const reviewConversationReport = (conversationId: string) => {
+    const result = reviewReportedConversation(conversationId, admin?.email ?? '')
+    showNotice(result.ok
+      ? 'Reported conversation marked reviewed in local demonstration data.'
+      : `Report was not updated: ${result.reason.replace(/_/g, ' ')}.`)
+  }
+
   const resolveDemoDispute = (dispute: Dispute, decision: 'complete' | 'refund') => {
     const result = resolveDispute(dispute.bookingId, admin?.email ?? '', decision)
     showNotice(result.ok
@@ -381,11 +403,13 @@ export default function AdminPage() {
           ? ['All', ...Object.values(bookingStatusLabels)]
           : currentSection === 'reports'
             ? ['All', 'Open', 'Reviewed']
-            : currentSection === 'disputes'
-              ? ['All', 'Disputed']
-              : currentSection === 'transactions'
-                ? ['All', 'payment', 'refund', 'settlement']
-                : ['All']
+            : currentSection === 'messages'
+              ? ['All', 'Open', 'Reviewed']
+                : currentSection === 'disputes'
+                  ? ['All', 'Disputed']
+                  : currentSection === 'transactions'
+                    ? ['All', 'payment', 'refund', 'settlement']
+                    : ['All']
 
   return (
     <div className="admin-shell">
@@ -399,6 +423,7 @@ export default function AdminPage() {
                 <Icon size={18} /><span>{label}</span>
                 {key === 'verifications' && <small>{verificationQueue.filter((item) => item.status === 'Pending').length}</small>}
                 {key === 'disputes' && <small>{disputes.filter((item) => item.status !== 'Resolved').length}</small>}
+                {key === 'messages' && reportedConversations.filter((conversation) => conversation.report?.status === 'open').length > 0 && <small>{reportedConversations.filter((conversation) => conversation.report?.status === 'open').length}</small>}
               </NavLink>
             ))}
           </nav>
@@ -571,6 +596,36 @@ export default function AdminPage() {
                   <thead><tr><th>Report / listing</th><th>Reported by</th><th>Reason</th><th>Received · sample</th><th>Status / action</th></tr></thead>
                   <tbody>{visibleReports.map((report) => <tr key={report.id}><td><strong>{report.product}</strong><small>{report.id}</small></td><td>{report.reporter}<small>Sample UPES student</small></td><td>{report.reason}</td><td>{report.reported}</td><td className="admin-table-actions"><StatusBadge>{report.status}</StatusBadge><button type="button" className="admin-button admin-button-dark" onClick={() => reviewReport(report)}>{report.status === 'Reviewed' ? 'Reopen' : 'Mark reviewed'}</button></td></tr>)}</tbody>
                 </table>{visibleReports.length === 0 && <AdminEmptyState />}</div>
+              </AdminPanel>
+            )}
+
+            {currentSection === 'messages' && (
+              <AdminPanel>
+                <AdminPanelHeading
+                  title="Reported conversations"
+                  description="Review conversations reported by students. Messages and reports exist only in this browser's demonstration storage."
+                  action={<span className="admin-inline-sample">{reportedConversations.filter((conversation) => conversation.report?.status === 'open').length} open reports</span>}
+                />
+                <AdminSearchTools query={query} onQueryChange={setQuery} status={statusFilter} onStatusChange={setStatusFilter} statuses={sectionStatuses} />
+                <div className="admin-table-scroll"><table className="admin-table">
+                  <thead><tr><th>Conversation / listing</th><th>Participants</th><th>Reported by</th><th>Reason</th><th>Received · local</th><th>Status / action</th></tr></thead>
+                  <tbody>{visibleConversationReports.map((conversation) => {
+                    const report = conversation.report
+                    if (!report) return null
+                    const status = report.status === 'open' ? 'Open' : 'Reviewed'
+                    const reporter = conversation.participants.find((participant) => participant.email.toLowerCase() === report.reportedBy.toLowerCase())
+                    const latestMessage = conversation.messages[conversation.messages.length - 1]
+                    return <tr key={conversation.id}>
+                      <td><strong>{conversation.product.name}</strong><small>{conversation.id} · {latestMessage ? latestMessage.body.slice(0, 60) : 'No messages'}</small></td>
+                      <td>{conversation.participants.map((participant) => participant.fullName).join(' ↔ ')}<small>UPES student demo accounts</small></td>
+                      <td>{reporter?.fullName ?? report.reportedBy}<small>{report.reportedBy}</small></td>
+                      <td>{report.reason}</td>
+                      <td>{new Date(report.createdAt).toLocaleString('en-IN')}</td>
+                      <td className="admin-table-actions"><StatusBadge>{status}</StatusBadge><button type="button" className="admin-button admin-button-dark" disabled={status === 'Reviewed'} onClick={() => reviewConversationReport(conversation.id)}>{status === 'Reviewed' ? 'Reviewed' : 'Mark reviewed'}</button></td>
+                    </tr>
+                  })}</tbody>
+                </table>{visibleConversationReports.length === 0 && <AdminEmptyState />}</div>
+                <p className="admin-panel-footnote"><ShieldCheck size={14} /> This frontend-only admin review is for demonstration and does not provide production moderation or security.</p>
               </AdminPanel>
             )}
 
