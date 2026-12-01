@@ -144,7 +144,7 @@ function RentalBookingPage() {
         <section className="rental-flow-card rental-flow-empty">
           <Camera size={35} />
           <h1>Listing unavailable</h1>
-          <p>This sample listing may have been removed from the marketplace.</p>
+          <p>This listing may have been removed from the marketplace or is no longer available.</p>
           <Link className="button button-dark" to="/explore">Back to Explore</Link>
         </section>
       </main>
@@ -272,7 +272,7 @@ function RentalBookingPage() {
           <form className="rental-flow-main" onSubmit={handleContinue}>
             <section className="rental-flow-card rental-item-card">
               <div className="rental-item-image"><Camera size={24} /><img src={product.image} alt={product.name} onError={(event) => event.currentTarget.classList.add('is-broken')} /></div>
-              <div><span className="sample-pill">Sample listing</span><h2>{product.name}</h2><p>{product.description}</p><small><MapPin size={13} /> {product.location}</small></div>
+              <div><span className="sample-pill">Marketplace listing</span><h2>{product.name}</h2><p>{product.description}</p><small><MapPin size={13} /> {product.location}</small></div>
             </section>
 
             <section className="rental-flow-card">

@@ -3,15 +3,10 @@ import type { RentalBooking } from '../store/bookings'
 import type { ConversationParticipant, OpenConversationInput } from '../store/messages'
 import type { StudentProfile } from '../store/studentSession'
 
-export const DEMO_LENDER_EMAIL = 'rohan.mehra@stu.upes.ac.in'
-
-const demoLenderAvatar = 'https://lh3.googleusercontent.com/aida-public/AB6AXuCg7Gtl0Tf9DCPLaZLZQOcS57cuCBjv4gSUeovG3re-TMR_JMcGfPSr-yxIgA8ncBnL3KiIEyovm4JqMHChNeFpV8Sm3AvBgyAHQtQ0K_MbLYyAZBBoQQ9zvuVU7862Yk0BAb3uAohgQQC-YVp5jIa-bDTLFMM5MpCoNOGHM46njzMwyk4fYPmDoZPpgooipeZmspwRZ3kDEO19gF_51xYQ-kWIDki6IrF6usYOLwpE'
-
 function getLenderName(product?: Product, booking?: RentalBooking): string {
   if (booking?.lenderName) return booking.lenderName
-  if (!product) return 'Rohan Mehra'
-  if (!product.createdBy) return 'Rohan Mehra'
-  return product.owner.split(/[•|·]/)[0].trim() || 'Rohan Mehra'
+  if (!product) return 'CampusLoop student'
+  return product.owner.split(/[•|·]/)[0].trim() || 'CampusLoop student'
 }
 
 export function createConversationContext(
@@ -24,13 +19,13 @@ export function createConversationContext(
     ? {
       email: booking?.studentEmail ?? '',
       fullName: booking?.studentName ?? 'UPES student',
-      verified: true,
+      verified: product?.ownerVerified ?? false,
     }
     : {
-      email: booking?.lenderEmail || product?.createdBy || DEMO_LENDER_EMAIL,
+      email: booking?.lenderEmail || product?.createdBy || '',
       fullName: getLenderName(product, booking),
       verified: true,
-      avatarUrl: product?.ownerAvatarUrl ?? demoLenderAvatar,
+      avatarUrl: product?.ownerAvatarUrl,
     }
   const productId = booking?.productId ?? product?.id ?? ''
   return {

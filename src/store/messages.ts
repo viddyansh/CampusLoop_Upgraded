@@ -1,9 +1,7 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
-import { products } from '../data/products'
 import { isValidUpesStudentEmail } from '../utils/studentEmail'
-import { DEMO_ADMIN_EMAIL } from './adminSession'
 import type { StudentProfile } from './studentSession'
+import { useStudentSession } from './studentSession'
 
 export const MAX_MESSAGE_LENGTH = 1000
 
@@ -76,60 +74,6 @@ function isParticipant(conversation: MessageConversation, email: string): boolea
   return conversation.participants.some((participant) => normalizeEmail(participant.email) === normalizedEmail)
 }
 
-function makeDemoConversation(): MessageConversation | null {
-  const product = products.find((item) => item.id === 'canon-eos-1500d')
-  if (!product) return null
-
-  const now = Date.now()
-  const lender: ConversationParticipant = {
-    email: 'rohan.mehra@stu.upes.ac.in',
-    fullName: 'Rohan Mehra',
-    verified: true,
-    avatarUrl: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCg7Gtl0Tf9DCPLaZLZQOcS57cuCBjv4gSUeovG3re-TMR_JMcGfPSr-yxIgA8ncBnL3KiIEyovm4JqMHChNeFpV8Sm3AvBgyAHQtQ0K_MbLYyAZBBoQQ9zvuVU7862Yk0BAb3uAohgQQC-YVp5jIa-bDTLFMM5MpCoNOGHM46njzMwyk4fYPmDoZPpgooipeZmspwRZ3kDEO19gF_51xYQ-kWIDki6IrF6usYOLwpE',
-  }
-  const renter: ConversationParticipant = {
-    email: 'priyansh.verma@stu.upes.ac.in',
-    fullName: 'Priyansh Verma',
-    verified: true,
-    avatarUrl: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAkkiRqjHG9IQQWOExioXIlPMz8KsBS7jfGQryswi21MqrNKpDaFkaY8Fs_D0kWBPZqMb8597Xz5NEnHLcC1R4bcCuegjF6xjHxlRwWUpDf12X5lKX6QZ10GWKRzuF7fh5hUyYTGHrK7NYV-LCJa_uN_fyu_0jSETAcs5rG160zOMR_mYNMji0fl1nTR64SJuJEA_71pLLmc8PC4XOjR9QX35k1RShyCCnkfTTpvLax',
-  }
-  const createdAt = new Date(now - 8 * 60 * 1000).toISOString()
-  const firstMessage: ConversationMessage = {
-    id: 'demo-message-rental-ready',
-    senderEmail: lender.email,
-    senderName: lender.fullName,
-    recipientEmail: renter.email,
-    body: 'Hi Priyansh, this is a sample message about the Canon kit listing. Let me know if you have any questions.',
-    createdAt,
-  }
-  const secondMessage: ConversationMessage = {
-    id: 'demo-message-pickup-confirmation',
-    senderEmail: renter.email,
-    senderName: renter.fullName,
-    recipientEmail: lender.email,
-    body: 'Thanks! I will message you when I am on my way to the sample pickup spot.',
-    createdAt: new Date(now - 3 * 60 * 1000).toISOString(),
-  }
-
-  return {
-    id: 'demo-conversation-canon-rental',
-    participants: [lender, renter],
-    product: {
-      id: product.id,
-      name: product.name,
-      image: product.image,
-      location: product.location,
-    },
-    bookingIds: [],
-    messages: [firstMessage, secondMessage],
-    blockedBy: [],
-    createdAt,
-    updatedAt: secondMessage.createdAt,
-  }
-}
-
-const demoConversation = makeDemoConversation()
-
 type MessageStore = {
   conversations: MessageConversation[]
   openConversation: (input: OpenConversationInput) => MessageActionResult
@@ -158,10 +102,8 @@ export function getConversationUnreadCount(conversation: MessageConversation, em
   ).length
 }
 
-export const useMessageStore = create<MessageStore>()(
-  persist(
-    (set) => ({
-      conversations: demoConversation ? [demoConversation] : [],
+export const useMessageStore = create<MessageStore>()((set) => ({
+      conversations: [],
       openConversation: (input) => {
         let result: MessageActionResult = { ok: false, reason: 'invalid_participant' }
         const studentEmail = normalizeEmail(input.student.email)
@@ -355,7 +297,10 @@ export const useMessageStore = create<MessageStore>()(
       },
       reviewReportedConversation: (conversationId, adminEmail) => {
         let result: MessageActionResult = { ok: false, reason: 'not_found' }
-        if (normalizeEmail(adminEmail) !== DEMO_ADMIN_EMAIL) return { ok: false, reason: 'unauthorized' }
+        const admin = useStudentSession.getState().student
+        if (admin?.role !== 'admin' || admin.accountStatus !== 'active' || normalizeEmail(admin.email) !== normalizeEmail(adminEmail)) {
+          return { ok: false, reason: 'unauthorized' }
+        }
         set((state) => {
           const conversation = state.conversations.find((item) => item.id === conversationId)
           if (!conversation) {
@@ -380,22 +325,4 @@ export const useMessageStore = create<MessageStore>()(
         })
         return result
       },
-    }),
-    {
-      name: 'campusloop-demo-messages',
-      merge: (persistedState, currentState) => {
-        if (typeof persistedState !== 'object' || persistedState === null) return currentState
-        const saved = persistedState as Partial<MessageStore>
-        const conversations = Array.isArray(saved.conversations)
-          ? saved.conversations.map((conversation) => ({
-            ...conversation,
-            bookingIds: Array.isArray(conversation.bookingIds) ? conversation.bookingIds : [],
-            messages: Array.isArray(conversation.messages) ? conversation.messages : [],
-            blockedBy: Array.isArray(conversation.blockedBy) ? conversation.blockedBy : [],
-          }))
-          : currentState.conversations
-        return { ...currentState, ...saved, conversations }
-      },
-    },
-  ),
-)
+    }))

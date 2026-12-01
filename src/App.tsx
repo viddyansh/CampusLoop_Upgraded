@@ -18,25 +18,66 @@ import RentalDetailPage from './pages/RentalDetailPage'
 import RentalBookingPage from './pages/RentalBookingPage'
 import TransactionsPage from './pages/TransactionsPage'
 import VerifyPage from './pages/VerifyPage'
-import { useAdminSession } from './store/adminSession'
 import { useStudentSession } from './store/studentSession'
+import { useProductStore } from './store/products'
+import { usePlatformSettings } from './store/platformSettings'
+import { useWishlistStore } from './store/wishlist'
+import { useMarketplaceStats } from './store/marketplaceStats'
 import './App.css'
 import './RentalFlow.css'
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const student = useStudentSession((state) => state.student)
+  const authLoading = useStudentSession((state) => state.authLoading)
   const location = useLocation()
-  return student
+  if (authLoading) return <div className="database-loading" role="status">Restoring your secure session…</div>
+  if (student?.accountStatus === 'suspended') {
+    return <main className="database-state"><h1>Account access suspended</h1><p>Contact CampusLoop support for assistance.</p></main>
+  }
+  return student?.role === 'student'
     ? children
     : <Navigate to="/login" replace state={{ from: location }} />
 }
 
 function ProtectedAdminRoute({ children }: { children: ReactNode }) {
-  const admin = useAdminSession((state) => state.admin)
+  const student = useStudentSession((state) => state.student)
+  const authLoading = useStudentSession((state) => state.authLoading)
   const location = useLocation()
-  return admin
+  if (authLoading) return <div className="database-loading" role="status">Restoring your secure session…</div>
+  if (student?.accountStatus === 'suspended') {
+    return <main className="database-state"><h1>Account access suspended</h1><p>Contact CampusLoop support for assistance.</p></main>
+  }
+  return student?.role === 'admin'
     ? children
     : <Navigate to="/admin/login" replace state={{ from: location }} />
+}
+
+function AppBootstrap() {
+  const initializeAuth = useStudentSession((state) => state.initializeAuth)
+  const refreshProducts = useProductStore((state) => state.refresh)
+  const refreshCommission = usePlatformSettings((state) => state.refresh)
+  const refreshMarketplaceStats = useMarketplaceStats((state) => state.refresh)
+  const studentId = useStudentSession((state) => state.student?.id)
+  const loadWishlist = useWishlistStore((state) => state.load)
+  const clearWishlist = useWishlistStore((state) => state.clear)
+
+  useEffect(() => {
+    const unsubscribe = initializeAuth()
+    void refreshProducts().catch(() => undefined)
+    void refreshCommission().catch(() => undefined)
+    void refreshMarketplaceStats().catch(() => undefined)
+    return unsubscribe
+  }, [initializeAuth, refreshProducts, refreshCommission, refreshMarketplaceStats])
+
+  useEffect(() => {
+    if (studentId) {
+      void loadWishlist(studentId).catch(() => undefined)
+    } else {
+      clearWishlist()
+    }
+  }, [clearWishlist, loadWishlist, studentId])
+
+  return null
 }
 
 function ScrollToTop() {
@@ -59,6 +100,7 @@ function AppRoutes() {
 
   return (
     <>
+      <AppBootstrap />
       <ScrollToTop />
       {!isAdminRoute && <Navbar />}
       <Routes>

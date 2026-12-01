@@ -1,7 +1,5 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
 import type { RentalPlan } from '../data/products'
-import { DEMO_ADMIN_EMAIL } from './adminSession'
 
 export type BookingStatus =
   | 'pending_payment'
@@ -308,14 +306,11 @@ type BookingStore = {
   issueReturnOtp: (bookingId: string, actorEmail: string, condition: string) => BookingActionResult
   completeReturn: (bookingId: string, actorEmail: string, otp: string) => BookingActionResult
   raiseDispute: (bookingId: string, actorEmail: string, reason: string) => BookingActionResult
-  resolveDispute: (bookingId: string, actorEmail: string, decision: 'complete' | 'refund') => BookingActionResult
   markNotificationRead: (notificationId: string, actorEmail: string) => void
   markAllNotificationsRead: (actorEmail: string) => void
 }
 
-export const useBookingStore = create<BookingStore>()(
-  persist(
-    (set) => ({
+export const useBookingStore = create<BookingStore>()((set) => ({
       bookings: [],
       transactions: [],
       notifications: [],
@@ -756,58 +751,7 @@ export const useBookingStore = create<BookingStore>()(
             notifications: [
               ...state.notifications,
               ...(otherParty ? [makeNotification(updated, otherParty, 'dispute_raised', `A dispute was raised for ${booking.productName}. Simulated settlement is on hold.`, new Date(now).toISOString())] : []),
-              makeNotification(updated, DEMO_ADMIN_EMAIL, 'dispute_raised', `A dispute needs review for ${booking.productName}.`, new Date(now).toISOString()),
             ],
-          }
-        })
-        return result
-      },
-      resolveDispute: (bookingId, actorEmail, decision) => {
-        let result: BookingActionResult = { ok: false, reason: 'not_found' }
-        const now = Date.now()
-        set((state) => {
-          const booking = state.bookings.find((item) => item.id === bookingId)
-          if (!booking) {
-            result = { ok: false, reason: 'not_found' }
-            return state
-          }
-          if (actorEmail.trim().toLowerCase() !== DEMO_ADMIN_EMAIL) {
-            result = { ok: false, reason: 'unauthorized' }
-            return state
-          }
-          if (booking.status !== 'disputed') {
-            result = { ok: false, reason: 'invalid_transition' }
-            return state
-          }
-          const completed = decision === 'complete'
-          const updated: RentalBooking = {
-            ...booking,
-            status: completed ? 'completed' : 'cancelled',
-            paymentStatus: completed ? 'settled_and_refunded' : booking.paymentStatus === 'unpaid' ? 'unpaid' : 'refunded',
-            disputeResolvedAt: new Date(now).toISOString(),
-            timeline: addTimeline(
-              booking,
-              completed ? 'completed' : 'cancelled',
-              actorEmail,
-              'admin',
-              completed ? 'Demo admin resolved the dispute in favor of completion; settlement and deposit return recorded.' : 'Demo admin resolved the dispute with a simulated full refund.',
-              new Date(now).toISOString(),
-            ),
-          }
-          const createdTransactions = completed
-            ? createCompletionTransactions(updated, state.transactions, now)
-            : [createFullRefund(booking, state.transactions, now)].filter((transaction): transaction is DemoTransaction => transaction !== undefined)
-          const notifications = [
-            makeNotification(updated, booking.studentEmail, 'dispute_resolved', `The dispute for ${booking.productName} was resolved by the demo admin.`, new Date(now).toISOString()),
-            ...(booking.lenderEmail ? [makeNotification(updated, booking.lenderEmail, 'dispute_resolved', `The dispute for ${booking.productName} was resolved by the demo admin.`, new Date(now).toISOString())] : []),
-            ...(!completed && createdTransactions.length ? [makeNotification(updated, booking.studentEmail, 'payment_refunded', `A simulated full refund was recorded for ${booking.productName}.`, new Date(now).toISOString())] : []),
-            ...(completed ? [makeNotification(updated, booking.studentEmail, 'rental_completed', `${booking.productName} rental is complete.`, new Date(now).toISOString()), makeNotification(updated, booking.studentEmail, 'deposit_refunded', `The simulated refundable deposit for ${booking.productName} was returned.`, new Date(now).toISOString())] : []),
-          ]
-          result = { ok: true, booking: updated }
-          return {
-            bookings: state.bookings.map((item) => item.id === bookingId ? updated : item),
-            transactions: [...state.transactions, ...createdTransactions],
-            notifications: [...state.notifications, ...notifications],
           }
         })
         return result
@@ -830,35 +774,4 @@ export const useBookingStore = create<BookingStore>()(
               : notification,
           ),
         })),
-    }),
-    {
-      name: 'campusloop-demo-bookings',
-      merge: (persistedState, currentState) => {
-        if (typeof persistedState !== 'object' || persistedState === null) return currentState
-        const saved = persistedState as Partial<BookingStore>
-        const transactions = Array.isArray(saved.transactions) ? saved.transactions : []
-        const bookings = Array.isArray(saved.bookings) ? saved.bookings.map((booking) => ({
-          ...booking,
-          lenderEmail: booking.lenderEmail ?? '',
-          paymentStatus: booking.paymentStatus ?? (booking.status === 'pending_payment' || booking.status === 'expired' ? 'unpaid' : 'paid'),
-          timeline: Array.isArray(booking.timeline) ? booking.timeline : [],
-        })) : []
-        return {
-          ...currentState,
-          ...saved,
-          bookings,
-          transactions: transactions.map((transaction) => ({
-            ...transaction,
-            productId: transaction.productId ?? bookings.find((booking) => booking.id === transaction.bookingId)?.productId ?? '',
-            productName: transaction.productName ?? bookings.find((booking) => booking.id === transaction.bookingId)?.productName ?? 'Rental item',
-            lenderEmail: transaction.lenderEmail ?? bookings.find((booking) => booking.id === transaction.bookingId)?.lenderEmail ?? '',
-            type: transaction.type ?? 'payment',
-            amount: transaction.amount ?? transaction.amountPaid,
-            depositRefunded: transaction.depositRefunded ?? 0,
-          })),
-          notifications: Array.isArray(saved.notifications) ? saved.notifications : [],
-        }
-      },
-    },
-  ),
-)
+    }))

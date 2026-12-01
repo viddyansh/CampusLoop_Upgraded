@@ -9,13 +9,17 @@ type AuthPageProps = {
   mode: 'login' | 'register'
 }
 
-const campuses = ['UPES Dehradun (Bidholi Campus)', 'UPES Dehradun (Kandoli Campus)']
+const campuses = ['UPES Dehradun']
 
-function suggestedName(email: string) {
-  return email
-    .split('@')[0]
-    .replace(/[._-]+/g, ' ')
-    .replace(/\b\w/g, (letter) => letter.toUpperCase())
+function requestedPath(state: unknown) {
+  if (typeof state !== 'object' || state === null || !('from' in state)) return '/dashboard'
+  const from = state.from
+  if (typeof from !== 'object' || from === null || !('pathname' in from)) return '/dashboard'
+  const pathname = from.pathname
+  if (typeof pathname !== 'string' || !pathname.startsWith('/') || pathname.startsWith('//')) return '/dashboard'
+  const search = 'search' in from && typeof from.search === 'string' ? from.search : ''
+  const hash = 'hash' in from && typeof from.hash === 'string' ? from.hash : ''
+  return `${pathname}${search}${hash}`
 }
 
 export default function AuthPage({ mode }: AuthPageProps) {
@@ -23,20 +27,21 @@ export default function AuthPage({ mode }: AuthPageProps) {
   const navigate = useNavigate()
   const location = useLocation()
   const student = useStudentSession((state) => state.student)
-  const beginVerification = useStudentSession((state) => state.beginVerification)
+  const signIn = useStudentSession((state) => state.signIn)
+  const register = useStudentSession((state) => state.register)
   const commissionPercent = usePlatformSettings((state) => state.commissionPercent)
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
-  const [studentId, setStudentId] = useState('')
   const [university, setUniversity] = useState(campuses[0])
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   if (student) return <Navigate to="/dashboard" replace />
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError('')
 
@@ -52,17 +57,20 @@ export default function AuthPage({ mode }: AuthPageProps) {
       setError('The passwords do not match.')
       return
     }
-    if (isRegister && !studentId.trim()) {
-      setError('Enter your student ID to continue.')
-      return
+    setIsSubmitting(true)
+    try {
+      if (isRegister) {
+        await register({ fullName, email, university, password })
+        navigate('/verify', { state: { email: email.trim().toLowerCase(), from: location.state } })
+      } else {
+        await signIn(email, password)
+        navigate(requestedPath(location.state), { replace: true })
+      }
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Authentication failed. Please try again.')
+    } finally {
+      setIsSubmitting(false)
     }
-
-    beginVerification({
-      fullName: isRegister ? fullName.trim() : suggestedName(email),
-      email: email.trim().toLowerCase(),
-      university,
-    })
-    navigate('/verify', { state: location.state })
   }
 
   return (
@@ -74,14 +82,14 @@ export default function AuthPage({ mode }: AuthPageProps) {
             <span className="auth-campus-id">CampusLoop ID</span>
           </div>
           <div className="auth-hero-copy">
-            <span className="auth-eyebrow">Student sharing · demonstration</span>
+            <span className="auth-eyebrow">Student sharing · UPES Dehradun</span>
             <h1>Rent Smart.<br />Earn More.<br /><span>Waste Less.</span></h1>
-            <p>Explore a demonstration of campus rentals for cameras, study gear, cycles, and dorm essentials.</p>
+            <p>Explore campus rentals for cameras, study gear, cycles, and dorm essentials.</p>
           </div>
           <div className="auth-hero-stats">
-            <div><GraduationCap size={21} /><strong>@{UPES_STUDENT_EMAIL_DOMAIN}</strong><span>Demo email check</span></div>
-            <div><Leaf size={21} /><strong>Free listing</strong><span>{commissionPercent}% demo rental commission</span></div>
-            <div><BadgeCheck size={21} /><strong>Campus handoff</strong><span>UPES demonstration</span></div>
+            <div><GraduationCap size={21} /><strong>@{UPES_STUDENT_EMAIL_DOMAIN}</strong><span>Student email requirement</span></div>
+            <div><Leaf size={21} /><strong>Free listing</strong><span>{commissionPercent}% commission on rentals</span></div>
+            <div><BadgeCheck size={21} /><strong>Campus handoff</strong><span>UPES Dehradun</span></div>
           </div>
         </section>
 
@@ -90,7 +98,7 @@ export default function AuthPage({ mode }: AuthPageProps) {
             <div>
               <span className="auth-eyebrow">CampusLoop student access</span>
               <h2>{isRegister ? 'Create Account' : 'Welcome Back'}</h2>
-              <p>{isRegister ? 'Preview student registration for UPES Dehradun.' : 'Sign in to your demonstration student account.'}</p>
+              <p>{isRegister ? 'Create your UPES Dehradun student account.' : 'Sign in to your CampusLoop account.'}</p>
             </div>
             <span className="auth-heading-icon"><GraduationCap size={23} /></span>
           </header>
@@ -106,10 +114,6 @@ export default function AuthPage({ mode }: AuthPageProps) {
                 <label className="form-field">
                   <span>Full name</span>
                   <input autoComplete="name" required value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Your full name" />
-                </label>
-                <label className="form-field">
-                  <span>Student ID <small>Used for this demo form only; not saved</small></span>
-                  <input required value={studentId} onChange={(event) => setStudentId(event.target.value)} placeholder="Enter your student ID" />
                 </label>
               </>
             )}
@@ -156,12 +160,12 @@ export default function AuthPage({ mode }: AuthPageProps) {
 
             {error && <p className="form-error" role="alert">{error}</p>}
             <button className="button button-dark auth-submit" type="submit">
-              {isRegister ? 'Continue to demo verification' : 'Sign in and verify'}
+              {isSubmitting ? 'Please wait…' : isRegister ? 'Create account & verify email' : 'Sign in'}
               <ArrowRight size={17} />
             </button>
           </form>
 
-          <p className="auth-demo-note"><ShieldCheck size={16} /> Demo only. No real account or email is verified; passwords and student IDs are never saved. Demo profile details are stored locally.</p>
+          <p className="auth-demo-note"><ShieldCheck size={16} /> Supabase Auth handles your password and email verification. Student access is limited to @{UPES_STUDENT_EMAIL_DOMAIN} addresses.</p>
         </section>
       </div>
     </main>

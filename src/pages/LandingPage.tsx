@@ -3,14 +3,11 @@ import { Link, useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
   BadgeCheck,
-  BookOpen,
   Camera,
   Check,
   CircleDollarSign,
   Clock3,
-  Compass,
   Dumbbell,
-  Gamepad2,
   Leaf,
   MapPin,
   Music2,
@@ -22,19 +19,17 @@ import {
   Users,
 } from 'lucide-react'
 import ProductCard from '../components/ProductCard'
+import DatabaseState from '../components/DatabaseState'
 import { usePlatformSettings } from '../store/platformSettings'
 import { useProductStore } from '../store/products'
+import { useMarketplaceStats } from '../store/marketplaceStats'
 import { UPES_STUDENT_EMAIL_DOMAIN } from '../utils/studentEmail'
 
 const categories = [
-  { name: 'Electronics', count: 'Sample · 140+ items', icon: PackageCheck, filter: 'tech' },
-  { name: 'Cameras & Gear', count: 'Sample · 45+ items', icon: Camera, filter: 'tech' },
-  { name: 'Books & Study', count: 'Sample · 320+ items', icon: BookOpen, filter: 'tech' },
-  { name: 'Hostel Living', count: 'Sample · 85+ items', icon: Compass, filter: 'tech' },
-  { name: 'Instruments', count: 'Sample · 60+ items', icon: Music2, filter: 'music' },
-  { name: 'Formal Wear', count: 'Sample · 110+ items', icon: Shirt, filter: 'apparel' },
-  { name: 'Sports & Fitness', count: 'Sample · 95+ items', icon: Dumbbell, filter: 'outdoor' },
-  { name: 'Gaming & Consoles', count: 'Sample · 50+ items', icon: Gamepad2, filter: 'tech' },
+  { name: 'Electronics & Study', icon: PackageCheck, filter: 'tech' },
+  { name: 'Musical Instruments', icon: Music2, filter: 'music' },
+  { name: 'Apparel', icon: Shirt, filter: 'apparel' },
+  { name: 'Sports & Outdoors', icon: Dumbbell, filter: 'outdoor' },
 ]
 
 const filters = [
@@ -48,12 +43,19 @@ const filters = [
 export default function LandingPage() {
   const navigate = useNavigate()
   const products = useProductStore((state) => state.products)
+  const productsLoading = useProductStore((state) => state.isLoading)
+  const productsLoaded = useProductStore((state) => state.hasLoaded)
+  const productsError = useProductStore((state) => state.error)
+  const refreshProducts = useProductStore((state) => state.refresh)
   const commissionPercent = usePlatformSettings((state) => state.commissionPercent)
+  const stats = useMarketplaceStats()
   const [productFilter, setProductFilter] = useState<string>('all')
   const [heroQuery, setHeroQuery] = useState('')
   const [heroCategory, setHeroCategory] = useState('all')
   const [duration, setDuration] = useState('daily')
-  const [ecoItems, setEcoItems] = useState(4)
+  const featuredProduct = products[0]
+  const statistic = (value: number | null) =>
+    stats.error ? 'Unavailable' : stats.isLoading || value === null ? '…' : String(value)
 
   const visibleProducts = useMemo(() => {
     return productFilter === 'all'
@@ -83,7 +85,7 @@ export default function LandingPage() {
             <div className="hero-copy">
               <div className="hero-badges">
                 <span className="badge badge-lime"><Recycle size={15} /> Rent Smart. Earn More. Waste Less.</span>
-                <span className="badge badge-campus"><BadgeCheck size={15} /> UPES Dehradun <span className="muted">• Sample: 4,200+ students</span></span>
+                <span className="badge badge-campus"><BadgeCheck size={15} /> UPES Dehradun</span>
               </div>
               <div>
                 <h1>Why Buy When You Can <span>Rent?</span></h1>
@@ -143,17 +145,17 @@ export default function LandingPage() {
                   onError={(event) => event.currentTarget.classList.add('is-broken')}
                 />
                 <div className="image-shade" />
-                <span className="live-tag"><i />Sample data · 18 rentals at Bidholi</span>
+                <span className="live-tag"><i />{statistic(stats.completedRentals)} completed rentals</span>
                 <div className="showcase-caption">
-                  <span>Sample 15-minute handover estimate</span>
-                  <strong>Canon 1500D Kit • Food Court Hub</strong>
-                  <p>Sample rental · Tech Fest media coverage</p>
+                  <span>{featuredProduct?.location ?? 'UPES Dehradun'}</span>
+                  <strong>{featuredProduct?.name ?? 'Student-to-student rentals'}</strong>
+                  <p>{featuredProduct ? `${featuredProduct.owner} · ${featuredProduct.rate} per day` : 'List or discover items in your campus community.'}</p>
                 </div>
               </div>
               <div className="hero-stats">
-                <div><span>Sample Student Savings</span><strong>₹18.4L+</strong><small>Saved vs retail</small></div>
-                <div><span>Sample Circulation</span><strong>3,420</strong><small>Listed items</small></div>
-                <div><span>Sample Returns</span><strong>99.4%</strong><small>On-time rate</small></div>
+                <div><span>Active Listings</span><strong>{statistic(stats.activeListings)}</strong><small>Available on CampusLoop</small></div>
+                <div><span>Completed Rentals</span><strong>{statistic(stats.completedRentals)}</strong><small>Recorded in the database</small></div>
+                <div><span>Product Reviews</span><strong>{statistic(stats.totalReviews)}</strong><small>From completed rentals</small></div>
               </div>
             </div>
           </div>
@@ -161,9 +163,9 @@ export default function LandingPage() {
 
         <section className="trust-band" aria-label="CampusLoop trust benefits">
           <div className="container trust-grid">
-            <TrustCard icon={<ShieldCheck />} title="Student Community">Student verification is simulated for this demonstration.</TrustCard>
+            <TrustCard icon={<ShieldCheck />} title="Student Community">Student accounts use UPES student email and database-backed verification.</TrustCard>
             <TrustCard icon={<CircleDollarSign />} title="Refundable Deposits">Security deposits are separate from rental charges and platform revenue.</TrustCard>
-            <TrustCard icon={<CircleDollarSign />} title="Sample Rental Pricing">Mock peer rentals start from ₹49/day at UPES.</TrustCard>
+            <TrustCard icon={<CircleDollarSign />} title="Lender-set Rental Pricing">Browse rates published by UPES student lenders.</TrustCard>
             <TrustCard icon={<Leaf />} title="Circular Economy">Encourages reuse and can help keep dorm essentials in circulation longer.</TrustCard>
           </div>
         </section>
@@ -172,12 +174,12 @@ export default function LandingPage() {
           <SectionHeading
             eyebrow="Campus Loops Inventory"
             title="Popular Categories"
-            description="Illustrative marketplace inventory around UPES."
+            description="Explore student listings currently available around UPES."
             link="View all categories"
             onLinkClick={goToRentals}
           />
           <div className="category-grid">
-            {categories.map(({ name, count, icon: Icon, filter }) => (
+            {categories.map(({ name, icon: Icon, filter }) => (
               <button
                 className="category-card"
                 key={name}
@@ -188,7 +190,7 @@ export default function LandingPage() {
                 }}
               >
                 <span className="category-icon"><Icon size={25} /></span>
-                <span><strong>{name}</strong><small>{count}</small></span>
+                <span><strong>{name}</strong><small>{productsError ? 'Unavailable' : productsLoaded ? `${products.filter((product) => product.category === filter).length} listings` : 'Loading listings'}</small></span>
               </button>
             ))}
           </div>
@@ -197,9 +199,9 @@ export default function LandingPage() {
         <section className="rentals-section section" id="featured-rentals">
           <div className="container">
             <SectionHeading
-              eyebrow="Sample Listings"
+              eyebrow="Marketplace"
               title="Featured Campus Rentals"
-              description="Sample student-owned listings for campus handover."
+              description="Available student-owned listings for campus handover."
             />
             <div className="rental-toolbar">
               <div className="filter-chips" role="group" aria-label="Filter featured rentals">
@@ -215,11 +217,25 @@ export default function LandingPage() {
                 ))}
               </div>
             </div>
-            <div className="product-grid">
-              {visibleProducts.map((product) => (
+            {productsError ? (
+              <DatabaseState error={productsError} onRetry={() => { void refreshProducts().catch(() => undefined) }} />
+            ) : productsLoading || !productsLoaded ? (
+              <DatabaseState loading />
+            ) : products.length === 0 ? (
+              <DatabaseState
+                emptyTitle="No items listed yet. Be the first to list something on CampusLoop!"
+                emptyDescription="Create the first listing for the UPES community."
+                emptyAction={<Link className="button button-dark" to="/list-item">List an Item</Link>}
+              />
+            ) : visibleProducts.length ? (
+              <div className="product-grid">
+                {visibleProducts.map((product) => (
                 <ProductCard key={product.id} product={product} />
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <DatabaseState emptyTitle="No listings in this category yet" emptyDescription="Choose another category or browse the full marketplace." emptyAction={<Link className="button button-dark" to="/explore">Explore all listings</Link>} />
+            )}
           </div>
         </section>
 
@@ -231,8 +247,8 @@ export default function LandingPage() {
             description="A simple 4-step workflow for coordinating peer exchanges around campus."
           />
           <div className="steps-grid">
-            <StepCard number="1" title="Discover Nearby" icon={<MapPin />}>Browse sample peer listings around the UPES Bidholi &amp; Kandoli campuses.</StepCard>
-            <StepCard number="2" title="Book & Secure" icon={<ShieldCheck />}>Review dates and a refundable security deposit in this demonstration flow.</StepCard>
+            <StepCard number="1" title="Discover Nearby" icon={<MapPin />}>Browse student listings around the UPES Bidholi &amp; Kandoli campuses.</StepCard>
+            <StepCard number="2" title="Book & Secure" icon={<ShieldCheck />}>Review rental dates and any refundable security deposit before requesting a booking.</StepCard>
             <StepCard number="3" title="Campus Hub Meet" icon={<Users />}>Coordinate a handover at campus locations such as the Food Court, Central Library, or Gate 1.</StepCard>
             <StepCard number="4" title="Return & Refund" icon={<Check />}>Confirm item condition and coordinate any deposit return with the lender.</StepCard>
           </div>
@@ -254,25 +270,25 @@ export default function LandingPage() {
                 points={[
                   'Avoid buying and storing gear needed only occasionally',
                   'Browse listings near campus locations',
-                  'Student community listings and sample lender ratings',
+                  'Student community listings and lender reviews',
                 ]}
-                metricLabel="Sample student savings"
-                metric="₹4,200/semester"
+                metricLabel="Browse listings"
+                metric="Only what you need"
                 action="Find an Item"
                 onAction={goToRentals}
               />
               <ValueCard
                 lender
                 label="For Student Lenders"
-                title="Turn idle gear into sample rental earnings."
+                title="Earn from gear you already own."
                 description="Your camera sits in a bag 25 days a month. Your electric kettle, cycle, or guitar could be offsetting your hostel living expenses automatically."
                 points={[
                   'Set your own custom daily, weekend, and weekly rental pricing',
-                  `${commissionPercent}% demonstration platform commission on completed rentals`,
+                  `${commissionPercent}% platform commission on completed rentals`,
                   'Review renter requests and inspect condition at handover',
                 ]}
-                metricLabel="Sample lender earnings"
-                metric="₹11,400/month"
+                metricLabel="Listing fee"
+                metric="Free"
                 action="List Dorm Item"
                 onAction={() => navigate('/list-item')}
               />
@@ -286,41 +302,34 @@ export default function LandingPage() {
             <h2>Your Campus. Your Community.<br className="desktop-break" /> Your Marketplace.</h2>
             <p>CampusLoop is designed around student listings and familiar campus landmarks for convenient peer-to-peer exchanges.</p>
             <div className="banner-stats">
-              <div><strong>Free listings</strong><span>Demo marketplace · {commissionPercent}% rental commission</span></div>
-              <div><strong>Demo flow</strong><span>No real student verification</span></div>
-              <div><strong>&lt; 15 Mins</strong><span>Sample handover time</span></div>
+              <div><strong>Free listings</strong><span>{commissionPercent}% commission on rental charges</span></div>
+              <div><strong>UPES Dehradun</strong><span>Campus-focused marketplace</span></div>
+              <div><strong>Student accounts</strong><span>Email verification required</span></div>
             </div>
           </div>
           <div className="verify-card">
             <span className="verify-icon"><Users size={27} /></span>
             <h3>Are you at UPES?</h3>
-            <p>Preview the simulated student verification flow with an @{UPES_STUDENT_EMAIL_DOMAIN} address.</p>
-            <button className="button button-lime" type="button" onClick={() => navigate('/register')}>Verify with @{UPES_STUDENT_EMAIL_DOMAIN}</button>
+            <p>Create an account with an @{UPES_STUDENT_EMAIL_DOMAIN} address and verify your email.</p>
+            <button className="button button-lime" type="button" onClick={() => navigate('/register')}>Join with @{UPES_STUDENT_EMAIL_DOMAIN}</button>
           </div>
         </section>
 
         <section className="impact-section section" id="impact">
           <div className="container impact-layout">
             <div className="eco-card">
-              <div className="eco-card-heading"><strong>Sample Eco Metric Tracker</strong><span><Leaf size={15} /> Demo data</span></div>
-              <Progress label="Sample Carbon Emissions Avoided" value="4,820 kg CO₂e" width="78%" note="Illustrative campus estimate" />
-              <Progress label="Sample E-Waste Diverted" value="612 kg" width="64%" note="Illustrative reused-equipment estimate" />
-              <div className="eco-calculator">
-                <strong>Calculate Your Semester Footprint:</strong>
-                <div className="range-line">
-                  <input type="range" min="1" max="10" value={ecoItems} onChange={(event) => setEcoItems(Number(event.target.value))} aria-label="Number of items rented" />
-                  <b>{ecoItems} items</b>
-                </div>
-                <p>By renting {ecoItems} items, you save <strong>₹{(ecoItems * 1700).toLocaleString('en-IN')}</strong> and keep <strong>{(ecoItems * 3.55).toFixed(1)} kg CO₂</strong> out of the atmosphere!</p>
-              </div>
+              <div className="eco-card-heading"><strong>Campus Marketplace Activity</strong><span><Leaf size={15} /> Live records</span></div>
+              <div className="eco-live-stat"><span>Completed Rentals</span><strong>{statistic(stats.completedRentals)}</strong><small>Counted from completed database bookings</small></div>
+              <div className="eco-live-stat"><span>Active Listings</span><strong>{statistic(stats.activeListings)}</strong><small>Approved listings available to students</small></div>
+              <p className="eco-calculator">Marketplace activity reflects database records only. Environmental impact estimates are not shown until supported by verified data.</p>
             </div>
             <div className="impact-copy">
-              <span className="eyebrow">Circular Campus Movement · Sample Estimates</span>
+              <span className="eyebrow">Circular Campus Movement</span>
               <h2>Every Rental Fights Collegiate Overconsumption.</h2>
-              <p>CampusLoop demonstrates how a circular sharing system could keep useful gear in use across student batches.</p>
+              <p>CampusLoop helps students share useful gear instead of buying items they only need temporarily.</p>
               <div className="impact-metrics">
-                <div><strong><Recycle size={21} /> 8.4 Lifecycles</strong><span>Average equipment re-utilization before retirement</span></div>
-                <div><strong><PackageCheck size={21} /> 92% Reduction</strong><span>In graduation move-out waste across partner dorms</span></div>
+                <div><strong><Recycle size={21} /> Reuse</strong><span>Keep useful items in circulation between students.</span></div>
+                <div><strong><PackageCheck size={21} /> Share</strong><span>Rent campus essentials only when you need them.</span></div>
               </div>
             </div>
           </div>
@@ -360,7 +369,7 @@ function SectionHeading({
 
 function StepCard({ number, title, icon, children }: { number: string; title: string; icon: ReactNode; children: ReactNode }) {
   const stepNotes: Record<string, string> = {
-    '1': 'Browse sample campus listings',
+    '1': 'Browse UPES campus listings',
     '2': 'Refundable deposit shown separately',
     '3': 'Coordinate handover with lender',
     '4': 'Confirm condition and deposit return',
@@ -407,13 +416,4 @@ function ValueCard({
   )
 }
 
-function Progress({ label, value, width, note }: { label: string; value: string; width: string; note: string }) {
-  return (
-    <div className="progress-block">
-      <div><span>{label}</span><strong>{value}</strong></div>
-      <div className="progress-track"><span style={{ width }} /></div>
-      <small>{note}</small>
-    </div>
-  )
-}
 

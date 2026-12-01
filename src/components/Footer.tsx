@@ -4,7 +4,7 @@ import { usePlatformSettings } from '../store/platformSettings'
 
 const linkGroups = [
   { title: 'Marketplace', links: [{ label: 'Browse All Listings', to: '/explore' }, { label: 'List an Item', to: '/list-item' }, { label: 'How Campus Pickup Works', to: '/#how-it-works' }, { label: 'Zero Waste Metrics', to: '/#impact' }] },
-  { title: 'Trust & Community', links: [{ label: 'Peer Trust & Safety', to: '/#how-it-works' }, { label: 'Student Verification Demo', to: '/register' }, { label: 'Help Centre & FAQ', to: '/#footer' }] },
+  { title: 'Trust & Community', links: [{ label: 'Peer Trust & Safety', to: '/#how-it-works' }, { label: 'UPES Student Verification', to: '/register' }, { label: 'Help Centre & FAQ', to: '/#footer' }] },
 ]
 
 export default function Footer() {
@@ -17,7 +17,7 @@ export default function Footer() {
             <span className="brand-mark brand-symbol" aria-hidden="true"><Recycle size={21} /></span>
             <span>CampusLoop</span>
           </Link>
-          <p>A student-to-student rental marketplace prototype. Explore sample listings, compare rental costs, and see how campus sharing could work.</p>
+          <p>A student-to-student rental marketplace for sharing useful items around UPES Dehradun.</p>
           <span className="partner-pill"><Leaf size={15} /> Demonstration campus · UPES Dehradun</span>
           <small className="commission-note">Free listings · {commissionPercent}% demo platform commission on completed rentals</small>
         </div>
@@ -37,7 +37,7 @@ export default function Footer() {
         </div>
       </div>
       <div className="container footer-bottom">
-        <p>© 2025 CampusLoop prototype. Sample listings; no student accounts are verified.</p>
+        <p>© 2025 CampusLoop · Marketplace listings are database-backed; payments remain simulated.</p>
         <div>
           <Link to="/#footer">Support</Link>
           <Link to="/#footer">Terms</Link>

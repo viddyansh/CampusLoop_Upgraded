@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Check, RotateCcw, Search, ShieldCheck, SlidersHorizontal, X } from 'lucide-react'
 import ProductCard from '../components/ProductCard'
+import DatabaseState from '../components/DatabaseState'
 import { type ProductCategory } from '../data/products'
 import { usePlatformSettings } from '../store/platformSettings'
 import { useProductStore } from '../store/products'
 import { useWishlistStore } from '../store/wishlist'
+import { useMarketplaceStats } from '../store/marketplaceStats'
 
 const categoryOptions: { label: string; value: string; category?: ProductCategory }[] = [
   { label: 'All Items', value: 'all' },
@@ -37,14 +39,21 @@ export default function ExplorePage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [query, setQuery] = useState(searchParams.get('q') ?? '')
   const [category, setCategory] = useState(() => categoryFromParam(searchParams.get('category')))
-  const [maxPrice, setMaxPrice] = useState(1000)
+  const [maxPrice, setMaxPrice] = useState(1500)
   const [availableToday, setAvailableToday] = useState(false)
   const [ratingFloor, setRatingFloor] = useState(0)
   const [wishlistOnly, setWishlistOnly] = useState(false)
   const [sort, setSort] = useState('recommended')
   const products = useProductStore((state) => state.products)
+  const isLoading = useProductStore((state) => state.isLoading)
+  const hasLoaded = useProductStore((state) => state.hasLoaded)
+  const error = useProductStore((state) => state.error)
+  const refresh = useProductStore((state) => state.refresh)
   const commissionPercent = usePlatformSettings((state) => state.commissionPercent)
+  const stats = useMarketplaceStats()
   const wishlist = useWishlistStore((state) => state.productIds)
+  const statisticsText = (value: number | null) =>
+    stats.error ? 'Unavailable' : stats.isLoading || value === null ? 'Loading statistics' : String(value)
 
   const filteredProducts = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase()
@@ -104,9 +113,9 @@ export default function ExplorePage() {
           <div className="explore-campus-row">
             <span className="explore-campus-badge"><ShieldCheck size={15} /> UPES Dehradun <i>• Bidholi &amp; Kandoli Hubs</i></span>
             <div className="explore-sample-stats">
-              <span><i /> Sample: 850 peer listings</span>
-              <span>Sample pickup estimate: &lt;15 mins</span>
-              <span>{commissionPercent}% demo platform commission</span>
+              <span><i /> {statisticsText(stats.activeListings)} active listings</span>
+              <span>{statisticsText(stats.completedRentals)} completed rentals</span>
+              <span>{commissionPercent}% platform commission on rental charges</span>
             </div>
           </div>
           <label className="explore-search-box">
@@ -114,7 +123,7 @@ export default function ExplorePage() {
             <input
               value={query}
               onChange={(event) => updateQuery(event.target.value)}
-              placeholder="Search sample UPES listings: cameras, calculators, guitars..."
+              placeholder="Search UPES listings: cameras, calculators, guitars..."
               aria-label="Search marketplace listings"
             />
             {query && <button type="button" onClick={() => updateQuery('')} aria-label="Clear search"><X size={17} /></button>}
@@ -128,7 +137,6 @@ export default function ExplorePage() {
                 onClick={() => updateCategory(option.value)}
               >
                 {option.label}
-                {option.value === 'all' && <span>Sample</span>}
               </button>
             ))}
           </div>
@@ -172,15 +180,15 @@ export default function ExplorePage() {
               <strong className="filter-label">Saved Items</strong>
               <label className="filter-check"><input type="checkbox" checked={wishlistOnly} onChange={(event) => setWishlistOnly(event.target.checked)} /><span>Show wishlist only</span></label>
             </div>
-            <div className="filter-demo-note"><ShieldCheck size={16} /><span>Sample listings only. Security deposits, if any, are refundable and not platform revenue.</span></div>
+            <div className="filter-demo-note"><ShieldCheck size={16} /><span>Security deposits are refundable and are not platform revenue.</span></div>
           </div>
         </aside>
 
         <section className="market-results">
           <div className="market-results-head">
             <div>
-              <div className="market-results-title"><h1>Explore Rentals</h1><span>{filteredProducts.length} sample listings</span></div>
-              <p>Mock inventory for UPES Dehradun campus handover.</p>
+              <div className="market-results-title"><h1>Explore Rentals</h1>{hasLoaded && !error && <span>{filteredProducts.length} listings</span>}</div>
+              <p>Student listings for UPES Dehradun campus handover.</p>
             </div>
             <label className="sort-picker">Sort by:
               <select value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort listings">
@@ -191,29 +199,39 @@ export default function ExplorePage() {
               </select>
             </label>
           </div>
-          {(query || category !== 'all' || maxPrice < 1000 || availableToday || ratingFloor > 0 || wishlistOnly) && (
+          {(query || category !== 'all' || maxPrice < 1500 || availableToday || ratingFloor > 0 || wishlistOnly) && (
             <div className="active-filter-row">
               <span>Active filters:</span>
               {query && <button type="button" onClick={() => updateQuery('')}>{query}<X size={13} /></button>}
               {category !== 'all' && <button type="button" onClick={() => updateCategory('all')}>{categoryOptions.find((option) => option.value === category)?.label}<X size={13} /></button>}
-              {maxPrice < 1000 && <button type="button" onClick={() => setMaxPrice(1500)}>Max ₹{maxPrice}/day<X size={13} /></button>}
+              {maxPrice < 1500 && <button type="button" onClick={() => setMaxPrice(1500)}>Max ₹{maxPrice}/day<X size={13} /></button>}
               {(availableToday || ratingFloor > 0 || wishlistOnly) && <button type="button" onClick={resetFilters}>Other filters<X size={13} /></button>}
               <button className="clear-all-filters" type="button" onClick={resetFilters}>Clear All</button>
             </div>
           )}
-          {filteredProducts.length ? (
+          {error ? (
+            <DatabaseState loading={false} error={error} onRetry={() => { void refresh().catch(() => undefined) }} />
+          ) : isLoading || !hasLoaded ? (
+            <DatabaseState loading />
+          ) : products.length === 0 ? (
+            <DatabaseState
+              emptyTitle="No items listed yet. Be the first to list something on CampusLoop!"
+              emptyDescription="Add the first student listing to the UPES marketplace."
+              emptyAction={<Link className="button button-dark" to="/list-item">List an Item</Link>}
+            />
+          ) : filteredProducts.length ? (
             <div className="market-product-grid">
               {filteredProducts.map((product) => <ProductCard key={product.id} product={product} variant="market" />)}
             </div>
           ) : (
             <div className="market-empty">
               <Search size={30} />
-              <h2>No sample rentals match these filters</h2>
+              <h2>No rentals match these filters</h2>
               <p>Try a different search, category, or daily budget.</p>
               <button className="button button-dark" type="button" onClick={resetFilters}>Reset filters</button>
             </div>
           )}
-          <p className="results-note"><Check size={14} /> Prices and listing metrics are demonstration data. Platform commission is {commissionPercent}% of rental charges; refundable deposits are excluded.</p>
+          <p className="results-note"><Check size={14} /> Prices are set by student lenders. Platform commission is {commissionPercent}% of rental charges; refundable deposits are excluded.</p>
         </section>
       </div>
     </main>

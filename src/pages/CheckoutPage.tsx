@@ -94,7 +94,7 @@ function CheckoutPage() {
           <div className="checkout-main-column">
             <section className="rental-flow-card checkout-product-card">
               <div className="checkout-product-image"><Banknote size={24} /><img src={productImage} alt={productName} onError={(event) => event.currentTarget.classList.add('is-broken')} /></div>
-              <div className="checkout-product-details"><span className="sample-pill">Sample listing</span><h2>{productName}</h2><p>{product?.description ?? 'Saved listing details for this demonstration booking.'}</p><small><BadgeCheck size={13} /> Lender: {product?.owner ?? booking.lenderName} · UPES Dehradun demo</small></div>
+              <div className="checkout-product-details"><span className="sample-pill">Marketplace listing</span><h2>{productName}</h2><p>{product?.description ?? 'Saved listing details for this demonstration booking.'}</p><small><BadgeCheck size={13} /> Lender: {product?.owner ?? booking.lenderName} · UPES Dehradun demo</small></div>
             </section>
 
             <section className="rental-flow-card checkout-trip-card">

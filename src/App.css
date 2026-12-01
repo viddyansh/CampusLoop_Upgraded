@@ -3154,6 +3154,45 @@ main {
   color: #a33434;
 }
 
+.detail-report-backdrop {
+  position: fixed;
+  z-index: 120;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgb(13 30 29 / 56%);
+}
+
+.detail-report-dialog {
+  width: min(100%, 480px);
+  padding: 24px;
+  border: 1px solid #e8e4d9;
+  border-radius: 16px;
+  background: #fffdf7;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 22%);
+}
+
+.detail-report-dialog h2 {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: 21px;
+}
+
+.detail-report-dialog > p {
+  margin: 0 0 17px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.detail-report-dialog form > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 15px;
+}
+
 .detail-layout {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(320px, 5fr);
@@ -5382,6 +5421,13 @@ main {
   gap: 8px;
 }
 
+.workspace-product-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .remove-listing-button {
   justify-self: start;
   padding: 6px 9px;
@@ -5933,6 +5979,23 @@ main {
   padding: 10px 12px;
   border-radius: 8px;
   background: #fff0ef;
+}
+
+.listing-verification-notice {
+  margin: 0;
+  padding: 11px 13px;
+  border: 1px solid #e8dfc7;
+  border-radius: 8px;
+  background: #fbf5e8;
+  color: #665735;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.listing-verification-notice a {
+  color: var(--teal, #073b3a);
+  font-weight: 700;
+  text-decoration: underline;
 }
 
 .listing-publish-button {
@@ -8266,5 +8329,54 @@ main {
     gap: 13px;
     padding: 23px 18px;
   }
+}
+
+.database-state {
+  padding: 28px;
+}
+
+.database-state p {
+  max-width: 520px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.database-spinner {
+  animation: database-spin 1s linear infinite;
+}
+
+@keyframes database-spin {
+  to { transform: rotate(360deg); }
+}
+
+.eco-live-stat {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 12px;
+  padding: 15px 0;
+  border-bottom: 1px solid rgb(7 59 58 / 12%);
+  color: var(--primary);
+}
+
+.eco-live-stat > span {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.eco-live-stat > strong {
+  font-size: 18px;
+}
+
+.eco-live-stat > small {
+  grid-column: 1 / -1;
+  color: #64706a;
+  font-size: 11px;
+}
+
+.lender-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: cover;
 }
 

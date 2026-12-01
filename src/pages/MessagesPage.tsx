@@ -252,7 +252,7 @@ export default function MessagesPage() {
               <span className="message-conversation-copy">
                 <span className="message-conversation-title">
                   <strong>{peer?.fullName ?? 'UPES student'}</strong>
-                  {peer?.verified && <BadgeCheck size={14} aria-label="Demonstration verified student" />}
+                  {peer?.verified && <BadgeCheck size={14} aria-label="Verified student" />}
                   <time>{latest ? formatMessageTime(latest.createdAt) : ''}</time>
                 </span>
                 <span className="message-conversation-product"><Package size={12} /> {conversation.product.name}</span>
@@ -273,8 +273,8 @@ export default function MessagesPage() {
       <div className="messages-account-switch">
         <Avatar participant={student} />
         <div><strong>{student.fullName}</strong><small>{student.email}</small></div>
-        <Link to="/profile" title="Switch demonstration student account" aria-label="Open profile to switch demonstration student account"><MoreHorizontal size={19} /></Link>
-        <p>To test both sides, log out and verify as <strong>rohan.mehra@stu.upes.ac.in</strong> or <strong>priyansh.verma@stu.upes.ac.in</strong>. Demo OTP: 123456.</p>
+        <Link to="/profile" title="Account settings" aria-label="Open account settings"><MoreHorizontal size={19} /></Link>
+        <p>Messaging remains local to this browser session and is not synchronized between devices. It is not yet connected to Supabase.</p>
       </div>
     </aside>
   )
@@ -290,8 +290,8 @@ export default function MessagesPage() {
                 <Link className="messages-mobile-back" to="/messages" aria-label="Back to conversations"><ArrowLeft size={18} /></Link>
                 <Avatar participant={currentPeer} />
                 <div className="messages-thread-person">
-                  <h2>{currentPeer.fullName} {currentPeer.verified && <BadgeCheck size={16} aria-label="Demonstration verified student" />}</h2>
-                  <span><span className="messages-online-dot" /> UPES student · local demo</span>
+                  <h2>{currentPeer.fullName} {currentPeer.verified && <BadgeCheck size={16} aria-label="Verified student" />}</h2>
+                  <span><span className="messages-online-dot" /> UPES student</span>
                 </div>
                 <div className="messages-thread-actions">
                   {currentConversation.report?.status === 'open' && <span className="message-report-open"><Flag size={14} /> Report submitted</span>}
@@ -394,7 +394,7 @@ export default function MessagesPage() {
               <h2>Your campus conversations</h2>
               <p>Coordinate directly with UPES students about listings and rental arrangements. Keep your conversations on-platform and never share banking credentials.</p>
               <Link className="button button-dark" to="/explore">Explore rentals</Link>
-              <div className="messages-empty-note"><Bell size={14} /> {unreadTotal > 0 ? `${unreadTotal} unread demonstration ${unreadTotal === 1 ? 'message' : 'messages'}` : 'Messages and unread counts are saved locally on this device.'}</div>
+              <div className="messages-empty-note"><Bell size={14} /> {unreadTotal > 0 ? `${unreadTotal} unread demonstration ${unreadTotal === 1 ? 'message' : 'messages'}` : 'Messages exist only in this browser session and are not synced.'}</div>
             </div>
           )}
         </section>
@@ -412,7 +412,7 @@ export default function MessagesPage() {
               <form onSubmit={(event) => { event.preventDefault(); handleDialogConfirm() }}>
                 <span className="message-dialog-icon message-dialog-warning"><Flag size={20} /></span>
                 <h2 id="message-dialog-title">Report conversation</h2>
-                <p>Tell the demonstration admin why this conversation needs review. Reports are stored locally in this browser.</p>
+                <p>Tell the demonstration admin why this conversation needs review. Reports remain in this browser session and are not sent to Supabase.</p>
                 <label htmlFor="report-reason">Reason</label>
                 <textarea id="report-reason" value={reportReason} onChange={(event) => setReportReason(event.target.value)} minLength={5} maxLength={500} required placeholder="Describe the concern (5–500 characters)" />
                 <div className="message-dialog-actions"><button type="button" className="button button-light" onClick={() => setDialog(null)}>Cancel</button><button type="submit" className="button button-dark">Submit report</button></div>
@@ -422,7 +422,7 @@ export default function MessagesPage() {
                 <span className={`message-dialog-icon${dialog === 'block' ? ' message-dialog-warning' : ''}`}>{dialog === 'block' ? <ShieldAlert size={20} /> : <UserRound size={20} />}</span>
                 <h2 id="message-dialog-title">{dialog === 'block' ? `Block ${currentPeer.fullName}?` : `Unblock ${currentPeer.fullName}?`}</h2>
                 <p>{dialog === 'block'
-                  ? 'You will no longer be able to send messages in this conversation. This action only affects the local demonstration.'
+                  ? 'You will no longer be able to send messages in this conversation. This action only affects the current browser session.'
                   : 'You will be able to send messages in this conversation again.'}</p>
                 <div className="message-dialog-actions"><button type="button" className="button button-light" onClick={() => setDialog(null)}>Cancel</button><button type="button" className="button button-dark" onClick={handleDialogConfirm}>{dialog === 'block' ? 'Block student' : 'Unblock student'}</button></div>
               </>

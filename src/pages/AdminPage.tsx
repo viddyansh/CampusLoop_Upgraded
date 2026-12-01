@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowRight,
@@ -15,8 +15,6 @@ import {
   Gavel,
   LayoutDashboard,
   LogOut,
-  MapPin,
-  Menu,
   MessageCircle,
   Package,
   Pause,
@@ -43,11 +41,10 @@ import {
   YAxis,
 } from 'recharts'
 import { formatRupees } from '../data/products'
-import { useBookingStore } from '../store/bookings'
-import { useAdminSession } from '../store/adminSession'
-import { useMessageStore } from '../store/messages'
+import { useAdminData } from '../store/adminData'
 import { usePlatformSettings } from '../store/platformSettings'
-import { useProductStore } from '../store/products'
+import { useStudentSession } from '../store/studentSession'
+import type { Database } from '../types/database.types'
 import { UPES_STUDENT_EMAIL_DOMAIN } from '../utils/studentEmail'
 import { bookingStatusLabels } from '../utils/booking'
 
@@ -64,56 +61,7 @@ type AdminSection =
   | 'analytics'
   | 'settings'
 
-type VerificationRequest = {
-  id: string
-  name: string
-  email: string
-  program: string
-  campus: string
-  status: 'Pending' | 'Verified' | 'Declined'
-}
-
-type ManagedUser = {
-  id: string
-  name: string
-  email: string
-  campus: string
-  joined: string
-  status: 'Verified' | 'Pending' | 'Suspended'
-}
-
-type ManagedBooking = {
-  id: string
-  bookingId: string
-  product: string
-  renter: string
-  lender: string
-  rentalAmount: number
-  deposit: number
-  date: string
-  status: string
-  actionRequired: boolean
-}
-
-type ReportedListing = {
-  id: string
-  product: string
-  reporter: string
-  reason: string
-  reported: string
-  status: 'Open' | 'Reviewed'
-}
-
-type Dispute = {
-  id: string
-  bookingId: string
-  product: string
-  renter: string
-  lender: string
-  amount: number
-  reason: string
-  status: string
-}
+type Listing = Database['public']['Tables']['listings']['Row']
 
 const navigation: { key: AdminSection; label: string; path: string; icon: typeof LayoutDashboard }[] = [
   { key: 'overview', label: 'Overview', path: '/admin', icon: LayoutDashboard },
@@ -129,41 +77,12 @@ const navigation: { key: AdminSection; label: string; path: string; icon: typeof
   { key: 'settings', label: 'Admin Settings', path: '/admin/settings', icon: Settings },
 ]
 
-const initialVerifications: VerificationRequest[] = [
-  { id: 'VER-DEMO-2041', name: 'Aarav Sharma', email: 'aarav.sharma@stu.upes.ac.in', program: "B.Tech CSE '25", campus: 'Bidholi', status: 'Pending' },
-  { id: 'VER-DEMO-2040', name: 'Sneha Kapoor', email: 'sneha.kapoor@stu.upes.ac.in', program: "B.Des UX '26", campus: 'Kandoli', status: 'Pending' },
-  { id: 'VER-DEMO-2039', name: 'Rohan Mehra', email: 'rohan.mehra@stu.upes.ac.in', program: "M.Tech Petroleum '24", campus: 'Bidholi', status: 'Pending' },
-  { id: 'VER-DEMO-2038', name: 'Ira Malhotra', email: 'ira.malhotra@stu.upes.ac.in', program: "BBA '25", campus: 'Kandoli', status: 'Pending' },
-  { id: 'VER-DEMO-2037', name: 'Kabir Chauhan', email: 'kabir.chauhan@stu.upes.ac.in', program: "B.Tech CSE '26", campus: 'Bidholi', status: 'Pending' },
-]
-
-const initialUsers: ManagedUser[] = [
-  { id: 'STU-DEMO-500084', name: 'Aarav Sharma', email: 'aarav.sharma@stu.upes.ac.in', campus: 'Bidholi', joined: '24 Oct 2025', status: 'Pending' },
-  { id: 'STU-DEMO-500092', name: 'Sneha Kapoor', email: 'sneha.kapoor@stu.upes.ac.in', campus: 'Kandoli', joined: '22 Oct 2025', status: 'Pending' },
-  { id: 'STU-DEMO-500078', name: 'Rohan Mehra', email: 'rohan.mehra@stu.upes.ac.in', campus: 'Bidholi', joined: '18 Oct 2025', status: 'Verified' },
-  { id: 'STU-DEMO-500113', name: 'Meera Nair', email: 'meera.nair@stu.upes.ac.in', campus: 'Bidholi', joined: '16 Oct 2025', status: 'Verified' },
-  { id: 'STU-DEMO-500127', name: 'Kabir Chauhan', email: 'kabir.chauhan@stu.upes.ac.in', campus: 'Kandoli', joined: '12 Oct 2025', status: 'Suspended' },
-]
-
-const initialReports: ReportedListing[] = [
-  { id: 'RPT-DEMO-0134', product: 'Yamaha F310 Acoustic Guitar', reporter: 'Kartik Iyer', reason: 'Item condition differs from listing', reported: 'Today · 11:42 AM', status: 'Open' },
-  { id: 'RPT-DEMO-0133', product: 'Hostel Study Desk & Lamp', reporter: 'Meera Nair', reason: 'Availability information needs review', reported: 'Yesterday · 4:18 PM', status: 'Open' },
-  { id: 'RPT-DEMO-0132', product: 'Sony PS5 DualSense', reporter: 'Aarav Sharma', reason: 'Listing details are unclear', reported: '24 Oct · 9:05 AM', status: 'Reviewed' },
-]
-
-const categoryPerformance = [
-  { category: 'Electronics', active: 289 },
-  { category: 'Cameras', active: 238 },
-  { category: 'Study gear', active: 153 },
-  { category: 'Music', active: 102 },
-  { category: 'Formal wear', active: 68 },
-]
-
-const handoverSpots = [
-  { name: 'Central Library Plaza · Bidholi', share: 54 },
-  { name: 'Food Court Quadrangle · Kandoli', share: 32 },
-  { name: 'Main Hostel Gates 1 & 3', share: 14 },
-]
+const categoryLabels: Record<Listing['category'], string> = {
+  tech: 'Electronics & Study Gear',
+  music: 'Musical Instruments',
+  apparel: 'Apparel',
+  outdoor: 'Sports & Outdoors',
+}
 
 function matchesSearch(search: string, ...values: string[]) {
   const query = search.trim().toLowerCase()
@@ -175,9 +94,9 @@ function AdminPanel({ children, className = '' }: { children: ReactNode; classNa
 }
 
 function StatusBadge({ children }: { children: string }) {
-  const tone = children === 'Verified' || children === 'Completed' || children === 'Reviewed' || children === 'Resolved' || children === 'Active'
+  const tone = ['Verified', 'Completed', 'Reviewed', 'Resolved', 'Active'].includes(children)
     ? 'success'
-    : children === 'Suspended' || children === 'Declined' || children === 'Needs review' || children === 'Open'
+    : ['Suspended', 'Rejected', 'Needs review', 'Open', 'Pending'].includes(children)
       ? 'warning'
       : 'neutral'
   return <span className={`admin-status admin-status-${tone}`}>{children}</span>
@@ -198,232 +117,208 @@ function AdminSearchTools({
 }) {
   return (
     <div className="admin-search-tools">
-      <label className="admin-search-box"><Search size={16} /><input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="Search demonstration records" /></label>
+      <label className="admin-search-box"><Search size={16} /><input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="Search database records" /></label>
       <label className="admin-filter-box"><span><span className="sr-only">Filter by status</span><select value={status} onChange={(event) => onStatusChange(event.target.value)}>{statuses.map((value) => <option key={value}>{value}</option>)}</select></span></label>
     </div>
   )
 }
 
 function AdminEmptyState() {
-  return <div className="admin-empty-state">No demonstration records match these filters.</div>
+  return <div className="admin-empty-state">No database records match these filters.</div>
+}
+
+function AdminPanelHeading({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
+  return <div className="admin-panel-heading"><div><h2>{title}</h2><p>{description}</p></div>{action && <div className="admin-panel-heading-action">{action}</div>}</div>
+}
+
+function AdminMetric({ icon, label, value, sub }: { icon: ReactNode; label: string; value: string; sub: string }) {
+  return <article className="admin-kpi-card"><div className="admin-kpi-label"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{sub}</small><span className="admin-kpi-sample">Supabase records</span></article>
 }
 
 export default function AdminPage() {
   const { section: routeSection } = useParams<{ section?: string }>()
   const navigate = useNavigate()
-  const admin = useAdminSession((state) => state.admin)
-  const logout = useAdminSession((state) => state.logout)
+  const student = useStudentSession((state) => state.student)
+  const logout = useStudentSession((state) => state.logout)
   const commissionPercent = usePlatformSettings((state) => state.commissionPercent)
   const setCommissionPercent = usePlatformSettings((state) => state.setCommissionPercent)
-  const products = useProductStore((state) => state.products)
-  const demoBookings = useBookingStore((state) => state.bookings)
-  const demoTransactions = useBookingStore((state) => state.transactions)
-  const resolveDispute = useBookingStore((state) => state.resolveDispute)
-  const conversations = useMessageStore((state) => state.conversations)
-  const reviewReportedConversation = useMessageStore((state) => state.reviewReportedConversation)
+  const stats = useAdminData((state) => state.stats)
+  const users = useAdminData((state) => state.users)
+  const listings = useAdminData((state) => state.listings)
+  const bookings = useAdminData((state) => state.bookings)
+  const transactions = useAdminData((state) => state.transactions)
+  const listingReports = useAdminData((state) => state.listingReports)
+  const conversationReports = useAdminData((state) => state.conversationReports)
+  const conversations = useAdminData((state) => state.conversations)
+  const isLoading = useAdminData((state) => state.isLoading)
+  const error = useAdminData((state) => state.error)
+  const refresh = useAdminData((state) => state.refresh)
+  const setVerification = useAdminData((state) => state.setVerification)
+  const setAccountStatus = useAdminData((state) => state.setAccountStatus)
+  const setListingStatus = useAdminData((state) => state.setListingStatus)
+  const approveListing = useAdminData((state) => state.approveListing)
+  const reviewListingReport = useAdminData((state) => state.reviewListingReport)
+  const reviewConversationReport = useAdminData((state) => state.reviewConversationReport)
+  const resolveDispute = useAdminData((state) => state.resolveDispute)
   const [menuOpen, setMenuOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [statusState, setStatusState] = useState({ section: 'overview', value: 'All' })
   const [notice, setNotice] = useState('')
-  const [verificationQueue, setVerificationQueue] = useState(initialVerifications)
-  const [users, setUsers] = useState(initialUsers)
-  const [reports, setReports] = useState(initialReports)
-  const [pausedListings, setPausedListings] = useState<string[]>([])
-  const [activeBookingFilter, setActiveBookingFilter] = useState<'All Orders' | 'Action Required'>('All Orders')
+
+  useEffect(() => {
+    void refresh().catch(() => undefined)
+  }, [refresh])
 
   const sectionEntry = navigation.find((item) => item.key === routeSection)
   const currentSection: AdminSection = routeSection ? (sectionEntry?.key ?? 'overview') : 'overview'
   const currentTitle = navigation.find((item) => item.key === currentSection)?.label ?? 'Overview'
   const statusFilter = statusState.section === currentSection ? statusState.value : 'All'
   const setStatusFilter = (value: string) => setStatusState({ section: currentSection, value })
-  const bookings = useMemo<ManagedBooking[]>(() => demoBookings.map((booking) => ({
-    id: booking.id,
-    bookingId: booking.id,
-    product: booking.productName,
-    renter: booking.studentName,
-    lender: booking.lenderName,
-    rentalAmount: booking.rentalCharge,
-    deposit: booking.deposit,
-    date: `${new Date(booking.startAt).toLocaleString('en-IN')} – ${new Date(booking.endAt).toLocaleString('en-IN')}`,
-    status: bookingStatusLabels[booking.status],
-    actionRequired: ['pending_approval', 'return_requested', 'disputed'].includes(booking.status),
-  })), [demoBookings])
-  const disputes = useMemo<Dispute[]>(() => demoBookings
-    .filter((booking) => booking.status === 'disputed')
-    .map((booking) => ({
-      id: booking.id,
-      bookingId: booking.id,
-      product: booking.productName,
-      renter: booking.studentName,
-      lender: booking.lenderName,
-      amount: booking.deposit,
-      reason: booking.disputeReason ?? 'Dispute submitted for review.',
-      status: 'Disputed',
-    })), [demoBookings])
-  const settledTransactions = useMemo(() => demoTransactions.filter((transaction) => transaction.type === 'settlement'), [demoTransactions])
-  const completedGmv = settledTransactions.reduce((total, transaction) => total + transaction.rentalCharge, 0)
-  const commissionRevenue = settledTransactions.reduce((total, transaction) => total + transaction.commissionAmount, 0)
-  const outstandingDeposits = Math.max(0,
-    demoTransactions.filter((transaction) => transaction.type === 'payment').reduce((total, transaction) => total + transaction.deposit, 0) -
-    demoTransactions.filter((transaction) => transaction.type === 'refund').reduce((total, transaction) => total + transaction.depositRefunded, 0),
+  const userById = useMemo(() => new Map(users.map((user) => [user.id, user])), [users])
+  const listingById = useMemo(() => new Map(listings.map((listing) => [listing.id, listing])), [listings])
+  const conversationById = useMemo(() => new Map(conversations.map((conversation) => [conversation.id, conversation])), [conversations])
+  const completedTransactions = useMemo(
+    () => transactions.filter((transaction) => transaction.transaction_type === 'settlement' && ['settled', 'simulated_settlement'].includes(transaction.status)),
+    [transactions],
   )
+  const categoryPerformance = useMemo(() => {
+    const counts = new Map<string, number>()
+    listings.filter((listing) => listing.listing_status === 'active' && listing.moderation_status === 'approved')
+      .forEach((listing) => {
+        const category = categoryLabels[listing.category]
+        counts.set(category, (counts.get(category) ?? 0) + 1)
+      })
+    return [...counts.entries()].map(([category, active]) => ({ category, active }))
+  }, [listings])
   const monthlyRevenue = useMemo(() => {
     const now = new Date()
     return Array.from({ length: 6 }, (_, index) => {
       const month = new Date(now.getFullYear(), now.getMonth() - 5 + index, 1)
-      const matchingSettlements = settledTransactions.filter((transaction) => {
-        const date = new Date(transaction.createdAt)
+      const monthTransactions = completedTransactions.filter((transaction) => {
+        const date = new Date(transaction.created_at)
         return date.getFullYear() === month.getFullYear() && date.getMonth() === month.getMonth()
       })
       return {
         month: month.toLocaleString('en-IN', { month: 'short' }),
-        rentalGross: matchingSettlements.reduce((total, transaction) => total + transaction.rentalCharge, 0),
-        commission: matchingSettlements.reduce((total, transaction) => total + transaction.commissionAmount, 0),
+        rentalGross: monthTransactions.reduce((sum, transaction) => sum + transaction.rental_charge, 0),
+        commission: monthTransactions.reduce((sum, transaction) => sum + transaction.commission_amount, 0),
       }
     })
-  }, [settledTransactions])
-
-  const visibleUsers = useMemo(() => users.filter((user) =>
-    matchesSearch(query, user.id, user.name, user.email, user.campus) &&
-    (statusFilter === 'All' || user.status === statusFilter),
-  ), [query, statusFilter, users])
-  const visibleProducts = useMemo(() => products.filter((product) => {
-    const listingStatus = pausedListings.includes(product.id) ? 'Paused' : 'Active'
-    return matchesSearch(query, product.name, product.categoryLabel ?? product.category, product.owner, product.location) &&
-      (statusFilter === 'All' || listingStatus === statusFilter)
-  }), [pausedListings, products, query, statusFilter])
-  const visibleBookings = useMemo(() => bookings.filter((booking) =>
-    matchesSearch(query, booking.id, booking.product, booking.renter, booking.lender) &&
-    (statusFilter === 'All' || booking.status === statusFilter) &&
-    (activeBookingFilter === 'All Orders' || booking.actionRequired),
-  ), [activeBookingFilter, bookings, query, statusFilter])
-  const visibleReports = useMemo(() => reports.filter((report) =>
-    matchesSearch(query, report.id, report.product, report.reporter, report.reason) &&
-    (statusFilter === 'All' || report.status === statusFilter),
-  ), [query, reports, statusFilter])
-  const reportedConversations = useMemo(() => conversations.filter((conversation) => conversation.report), [conversations])
-  const visibleConversationReports = useMemo(() => reportedConversations.filter((conversation) => {
-    const report = conversation.report
-    if (!report) return false
-    const participantNames = conversation.participants.map((participant) => `${participant.fullName} ${participant.email}`)
-    const status = report.status === 'open' ? 'Open' : 'Reviewed'
-    return matchesSearch(query, conversation.id, conversation.product.name, report.reportedBy, report.reason, ...participantNames) &&
-      (statusFilter === 'All' || status === statusFilter)
-  }), [query, reportedConversations, statusFilter])
-  const visibleDisputes = useMemo(() => disputes.filter((dispute) =>
-    matchesSearch(query, dispute.id, dispute.product, dispute.renter, dispute.lender, dispute.reason) &&
-    (statusFilter === 'All' || dispute.status === statusFilter),
-  ), [disputes, query, statusFilter])
-  const visibleTransactions = useMemo(() => demoTransactions.filter((transaction) =>
-    matchesSearch(query, transaction.id, transaction.bookingId, transaction.productName, transaction.studentEmail, transaction.lenderEmail, transaction.type, transaction.status) &&
-    (statusFilter === 'All' || transaction.type === statusFilter),
-  ), [demoTransactions, query, statusFilter])
-  const visibleVerifications = useMemo(() => verificationQueue.filter((request) =>
-    matchesSearch(query, request.id, request.name, request.email, request.program, request.campus) &&
-    (statusFilter === 'All' || request.status === statusFilter),
-  ), [query, statusFilter, verificationQueue])
+  }, [completedTransactions])
+  const pendingUsers = users.filter((user) => user.role === 'student' && user.verification_status === 'pending')
+  const disputedBookings = bookings.filter((booking) => booking.status === 'disputed')
+  const visibleUsers = users.filter((user) => user.role === 'student' && matchesSearch(query, user.full_name, user.email, user.university) &&
+    (statusFilter === 'All' || user.verification_status === statusFilter.toLowerCase() || user.account_status === statusFilter.toLowerCase()))
+  const visibleListings = listings.filter((listing) => {
+    const owner = userById.get(listing.owner_id)
+    const status = listing.moderation_status === 'pending' ? 'Pending review' : listing.listing_status
+    return matchesSearch(query, listing.name, listing.category, owner?.full_name ?? '', owner?.email ?? '', listing.pickup_location) &&
+      (statusFilter === 'All' || status.toLowerCase() === statusFilter.toLowerCase())
+  })
+  const visibleBookings = bookings.filter((booking) => {
+    const renter = userById.get(booking.renter_id)
+    const owner = userById.get(booking.owner_id)
+    const label = bookingStatusLabels[booking.status]
+    return matchesSearch(query, booking.id, booking.listing_name_snapshot, renter?.email ?? '', owner?.email ?? '') &&
+      (statusFilter === 'All' || label === statusFilter)
+  })
+  const visibleListingReports = listingReports.filter((report) => {
+    const listing = listingById.get(report.listing_id)
+    const reporter = userById.get(report.reported_by)
+    return matchesSearch(query, report.id, listing?.name ?? '', report.reason, reporter?.email ?? '') &&
+      (statusFilter === 'All' || report.status === statusFilter.toLowerCase())
+  })
+  const visibleConversationReports = conversationReports.filter((report) => {
+    const conversation = conversationById.get(report.conversation_id)
+    const listing = conversation ? listingById.get(conversation.listing_id) : undefined
+    const reporter = userById.get(report.reported_by)
+    return matchesSearch(query, report.id, report.conversation_id, listing?.name ?? '', report.reason, reporter?.email ?? '') &&
+      (statusFilter === 'All' || report.status === statusFilter.toLowerCase())
+  })
+  const visibleTransactions = transactions.filter((transaction) => {
+    const booking = bookings.find((item) => item.id === transaction.booking_id)
+    return matchesSearch(query, transaction.id, transaction.booking_id, booking?.listing_name_snapshot ?? '', transaction.transaction_type, transaction.status) &&
+      (statusFilter === 'All' || transaction.transaction_type === statusFilter)
+  })
+  const sectionStatuses = currentSection === 'verifications'
+    ? ['All', 'pending', 'verified', 'rejected']
+    : currentSection === 'users'
+      ? ['All', 'active', 'suspended', 'pending', 'verified', 'rejected']
+      : currentSection === 'listings'
+        ? ['All', 'active', 'paused', 'removed', 'Pending review']
+        : currentSection === 'bookings'
+          ? ['All', ...Object.values(bookingStatusLabels)]
+          : currentSection === 'reports' || currentSection === 'messages'
+            ? ['All', 'open', 'reviewed']
+            : currentSection === 'transactions'
+              ? ['All', 'payment', 'refund', 'settlement']
+              : currentSection === 'disputes'
+                ? ['All', 'disputed']
+                : ['All']
 
   const showNotice = (message: string) => {
     setNotice(message)
     window.setTimeout(() => setNotice(''), 3500)
   }
 
+  const runAction = async (action: () => Promise<void>, successMessage: string) => {
+    try {
+      await action()
+      showNotice(successMessage)
+    } catch (failure) {
+      showNotice(failure instanceof Error ? failure.message : 'The database action failed.')
+    }
+  }
+
   const handleLogout = () => {
-    logout()
-    navigate('/admin/login', { replace: true })
-  }
-
-  const decideVerification = (request: VerificationRequest, status: 'Verified' | 'Declined') => {
-    setVerificationQueue((current) => current.map((item) => item.id === request.id ? { ...item, status } : item))
-    setUsers((current) => current.map((user) => user.email === request.email
-      ? { ...user, status: status === 'Verified' ? 'Verified' : 'Pending' }
-      : user))
-    showNotice(`${request.name}'s sample verification was marked ${status.toLowerCase()}.`)
-  }
-
-  const toggleUser = (user: ManagedUser) => {
-    const status = user.status === 'Suspended' ? 'Verified' : 'Suspended'
-    setUsers((current) => current.map((item) => item.id === user.id ? { ...item, status } : item))
-    showNotice(`${user.name}'s demo account is now ${status.toLowerCase()}.`)
-  }
-
-  const toggleListing = (productId: string) => {
-    const paused = pausedListings.includes(productId)
-    setPausedListings((current) => paused ? current.filter((id) => id !== productId) : [...current, productId])
-    showNotice(`Sample listing ${paused ? 'resumed' : 'paused'}.`)
-  }
-
-  const reviewReport = (report: ReportedListing) => {
-    const status = report.status === 'Reviewed' ? 'Open' : 'Reviewed'
-    setReports((current) => current.map((item) => item.id === report.id ? { ...item, status } : item))
-    showNotice(`Sample report marked ${status.toLowerCase()}.`)
-  }
-
-  const reviewConversationReport = (conversationId: string) => {
-    const result = reviewReportedConversation(conversationId, admin?.email ?? '')
-    showNotice(result.ok
-      ? 'Reported conversation marked reviewed in local demonstration data.'
-      : `Report was not updated: ${result.reason.replace(/_/g, ' ')}.`)
-  }
-
-  const resolveDemoDispute = (dispute: Dispute, decision: 'complete' | 'refund') => {
-    const result = resolveDispute(dispute.bookingId, admin?.email ?? '', decision)
-    showNotice(result.ok
-      ? `Demo dispute resolved with a simulated ${decision === 'complete' ? 'settlement and deposit refund' : 'full refund'}.`
-      : `Dispute was not resolved: ${result.reason.replace(/_/g, ' ')}.`)
+    void logout().then(() => navigate('/admin/login', { replace: true })).catch((failure: unknown) => {
+      showNotice(failure instanceof Error ? failure.message : 'Could not sign out.')
+    })
   }
 
   const exportAuditLog = () => {
     const rows = [
-      ['Reference', 'Booking', 'Transaction type', 'Rental charge INR', 'Refundable deposit INR', 'Amount INR', 'Commission INR', 'Deposit refunded INR', 'Status'],
-      ...demoTransactions.map((transaction) => [transaction.id, transaction.bookingId, transaction.type, String(transaction.rentalCharge), String(transaction.deposit), String(transaction.amount), String(transaction.commissionAmount), String(transaction.depositRefunded), transaction.status]),
+      ['Transaction', 'Booking', 'Type', 'Amount INR', 'Rental charge INR', 'Deposit INR', 'Commission INR', 'Status'],
+      ...transactions.map((transaction) => [
+        transaction.id,
+        transaction.booking_id,
+        transaction.transaction_type,
+        String(transaction.amount),
+        String(transaction.rental_charge),
+        String(transaction.security_deposit),
+        String(transaction.commission_amount),
+        transaction.status,
+      ]),
     ]
     const csv = rows.map((row) => row.map((field) => `"${field.replace(/"/g, '""')}"`).join(',')).join('\r\n')
     const downloadUrl = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
     const anchor = document.createElement('a')
     anchor.href = downloadUrl
-    anchor.download = 'campusloop-demo-audit.csv'
+    anchor.download = 'campusloop-transaction-audit.csv'
     document.body.appendChild(anchor)
     anchor.click()
     anchor.remove()
     window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000)
-    showNotice('Shared demonstration transaction ledger exported. No live transaction data is included.')
   }
 
-  if (!admin) return <Navigate to="/admin/login" replace />
+  if (!student || student.role !== 'admin' || student.accountStatus !== 'active') {
+    return <Navigate to="/admin/login" replace />
+  }
   if (routeSection && !sectionEntry) return <Navigate to="/admin" replace />
-
-  const sectionStatuses = currentSection === 'verifications'
-    ? ['All', 'Pending', 'Verified', 'Declined']
-    : currentSection === 'users'
-      ? ['All', 'Verified', 'Pending', 'Suspended']
-      : currentSection === 'listings'
-        ? ['All', 'Active', 'Paused']
-        : currentSection === 'bookings'
-          ? ['All', ...Object.values(bookingStatusLabels)]
-          : currentSection === 'reports'
-            ? ['All', 'Open', 'Reviewed']
-            : currentSection === 'messages'
-              ? ['All', 'Open', 'Reviewed']
-                : currentSection === 'disputes'
-                  ? ['All', 'Disputed']
-                  : currentSection === 'transactions'
-                    ? ['All', 'payment', 'refund', 'settlement']
-                    : ['All']
 
   return (
     <div className="admin-shell">
       <aside className={`admin-sidebar${menuOpen ? ' is-open' : ''}`}>
         <div className="admin-sidebar-top">
           <Link className="admin-brand" to="/admin" onClick={() => setMenuOpen(false)}><span><Recycle size={23} /></span><strong>CampusLoop</strong><small>ADMIN</small></Link>
-          <div className="admin-campus-switch"><Building2 size={16} /><span>UPES Dehradun</span><span className="admin-demo-chip">Demo</span></div>
+          <div className="admin-campus-switch"><Building2 size={16} /><span>UPES Dehradun</span><span className="admin-demo-chip">Live DB</span></div>
           <nav className="admin-sidebar-nav" aria-label="Admin portal">
             {navigation.map(({ key, path, label, icon: Icon }) => (
               <NavLink key={key} to={path} end={key === 'overview'} onClick={() => setMenuOpen(false)} className={({ isActive }) => `admin-sidebar-link${isActive ? ' active' : ''}`}>
                 <Icon size={18} /><span>{label}</span>
-                {key === 'verifications' && <small>{verificationQueue.filter((item) => item.status === 'Pending').length}</small>}
-                {key === 'disputes' && <small>{disputes.filter((item) => item.status !== 'Resolved').length}</small>}
-                {key === 'messages' && reportedConversations.filter((conversation) => conversation.report?.status === 'open').length > 0 && <small>{reportedConversations.filter((conversation) => conversation.report?.status === 'open').length}</small>}
+                {key === 'verifications' && pendingUsers.length > 0 && <small>{pendingUsers.length}</small>}
+                {key === 'disputes' && disputedBookings.length > 0 && <small>{disputedBookings.length}</small>}
+                {key === 'messages' && conversationReports.filter((report) => report.status === 'open').length > 0 && <small>{conversationReports.filter((report) => report.status === 'open').length}</small>}
               </NavLink>
             ))}
           </nav>
@@ -431,8 +326,8 @@ export default function AdminPage() {
         <div className="admin-sidebar-bottom">
           <Link to="/admin/listings" className="admin-create-listing" onClick={() => setMenuOpen(false)}><Package size={16} /> Manage product listings</Link>
           <div className="admin-account-card">
-            <span className="admin-avatar">AD</span>
-            <span><strong>Demo Administrator</strong><small>Simulated admin role</small></span>
+            <span className="admin-avatar">{student.fullName.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span>
+            <span><strong>{student.fullName}</strong><small>Authorized administrator</small></span>
             <button type="button" aria-label="Log out of admin portal" onClick={handleLogout}><LogOut size={16} /></button>
           </div>
         </div>
@@ -441,11 +336,11 @@ export default function AdminPage() {
       {menuOpen && <button className="admin-sidebar-scrim" type="button" aria-label="Close admin navigation" onClick={() => setMenuOpen(false)} />}
       <div className="admin-workspace">
         <header className="admin-topbar">
-          <button className="admin-mobile-menu" type="button" aria-label="Open admin navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? <X size={20} /> : <Menu size={20} />}</button>
+          <button className="admin-mobile-menu" type="button" aria-label="Open admin navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? <X size={20} /> : <Bell size={20} />}</button>
           <Link className="admin-back-market" to="/"><ArrowRight className="admin-back-arrow" size={16} /> Back to Marketplace</Link>
           <div className="admin-topbar-actions">
-            <span className="admin-role-pill"><ShieldCheck size={15} /> UPES admin demo</span>
-            <button className="admin-notification-button" type="button" aria-label="Show demo admin notifications" onClick={() => showNotice('You are viewing sample administration data.')}><Bell size={17} /></button>
+            <span className="admin-role-pill"><ShieldCheck size={15} /> UPES admin</span>
+            <button className="admin-notification-button" type="button" aria-label="Refresh database records" onClick={() => void runAction(refresh, 'Database records refreshed.')}><Bell size={17} /></button>
             <button className="admin-logout-top" type="button" onClick={handleLogout}><LogOut size={15} /><span>Log out</span></button>
           </div>
         </header>
@@ -454,285 +349,242 @@ export default function AdminPage() {
           <div className="admin-content-inner">
             <header className="admin-page-heading">
               <div>
-                <span className="admin-eyebrow"><span /> DEMONSTRATION ADMIN CONSOLE · UPES DEHRADUN</span>
+                <span className="admin-eyebrow"><span /> ADMIN CONSOLE · UPES DEHRADUN</span>
                 <h1>{currentSection === 'overview' ? 'CampusLoop Administration' : currentTitle}</h1>
-                <p>{currentSection === 'overview' ? 'A sample operations view for the Bidholi and Kandoli campuses.' : `Review and manage ${currentTitle.toLowerCase()} using local demonstration data.`}</p>
+                <p>{currentSection === 'overview' ? 'Live operational records from the CampusLoop Supabase project.' : `Review and manage database-backed ${currentTitle.toLowerCase()}.`}</p>
               </div>
               <div className="admin-page-actions">
-                <span className="admin-sample-label"><ShieldCheck size={14} /> Sample data only</span>
+                <span className="admin-sample-label"><ShieldCheck size={14} /> Supabase records</span>
                 <button className="admin-button admin-button-light" type="button" onClick={exportAuditLog}><Download size={15} /> Export audit log</button>
               </div>
             </header>
 
-            {currentSection === 'overview' && (
-              <>
-                <div className="admin-demo-banner"><InfoIcon /> All figures, activity, profiles, and financial information are local demonstration data. No real identity checks, rentals, payments, or deposits are processed.</div>
-                <section className="admin-kpi-grid" aria-label="Demonstration admin statistics">
-                  <AdminMetric icon={<Users size={18} />} label="Sample registered students" value="4,820" sub="Demonstration accounts" />
-                  <AdminMetric icon={<BadgeCheck size={18} />} label="Sample verified students" value="4,280" sub="Illustrative count" />
-                  <AdminMetric icon={<Package size={18} />} label="Demo active listings" value={String(products.filter((product) => !pausedListings.includes(product.id)).length)} sub="Shared marketplace catalogue" />
-                  <AdminMetric icon={<CheckCircle2 size={18} />} label="Completed demo rentals" value={String(demoBookings.filter((booking) => booking.status === 'completed').length)} sub="Shared booking store" />
-                  <AdminMetric icon={<ShoppingBag size={18} />} label="Completed demo rental GMV" value={formatRupees(completedGmv)} sub="Settled rental charges only" />
-                  <AdminMetric icon={<CircleDollarSign size={18} />} label="Recorded demo commission" value={formatRupees(commissionRevenue)} sub="From completed rental settlements" />
-                  <AdminMetric icon={<CircleDollarSign size={18} />} label="Outstanding demo deposits" value={formatRupees(outstandingDeposits)} sub="Refundable · not revenue" />
-                </section>
+            {isLoading && <div className="database-loading" role="status">Loading administrator records…</div>}
+            {error && <div className="database-error" role="alert"><p>{error}</p><button className="button button-dark" type="button" onClick={() => void runAction(refresh, 'Database records loaded.')}>Retry</button></div>}
 
+            {!isLoading && !error && stats && currentSection === 'overview' && (
+              <>
+                <div className="admin-demo-banner"><span className="admin-info-icon"><FileText size={16} /></span> Figures below are calculated from Supabase records. Payments remain simulated; refundable deposits are not revenue.</div>
+                <section className="admin-kpi-grid" aria-label="Database-backed admin statistics">
+                  <AdminMetric icon={<Users size={18} />} label="Registered students" value={String(stats.registered_students)} sub="Student profiles" />
+                  <AdminMetric icon={<BadgeCheck size={18} />} label="Verified students" value={String(stats.verified_students)} sub="Verified profiles" />
+                  <AdminMetric icon={<Package size={18} />} label="Active product listings" value={String(stats.active_listings)} sub="Approved and available" />
+                  <AdminMetric icon={<CheckCircle2 size={18} />} label="Active rentals" value={String(stats.active_rentals)} sub="Current booking lifecycle" />
+                  <AdminMetric icon={<ShoppingBag size={18} />} label="Completed rentals" value={String(stats.completed_rentals)} sub="Completed booking records" />
+                  <AdminMetric icon={<CircleDollarSign size={18} />} label="Completed rental GMV" value={formatRupees(Number(stats.gross_merchandise_value))} sub="Rental charges only" />
+                  <AdminMetric icon={<CircleDollarSign size={18} />} label="Platform commission revenue" value={formatRupees(Number(stats.platform_commission_revenue))} sub="Recorded on settlement" />
+                  <AdminMetric icon={<CircleDollarSign size={18} />} label="Outstanding refundable deposits" value={formatRupees(Number(stats.outstanding_refundable_deposits))} sub="Tracked separately · not revenue" />
+                  <AdminMetric icon={<BadgeCheck size={18} />} label="Average product rating" value={stats.average_rating === null ? '—' : Number(stats.average_rating).toFixed(2)} sub="Database reviews" />
+                  <AdminMetric icon={<MessageCircle size={18} />} label="Total product reviews" value={String(stats.total_reviews)} sub="Database reviews" />
+                </section>
                 <div className="admin-overview-grid">
                   <AdminPanel className="admin-queue-panel">
-                    <AdminPanelHeading title="Pending student verification" description="Sample university email requests awaiting simulated review." action={<Link to="/admin/verifications">View all <ArrowRight size={14} /></Link>} />
+                    <AdminPanelHeading title="Pending student verification" description="Review student profiles awaiting administrator verification." action={<Link to="/admin/verifications">View all <ArrowRight size={14} /></Link>} />
                     <div className="admin-queue-list">
-                      {verificationQueue.filter((request) => request.status === 'Pending').slice(0, 3).map((request) => (
-                        <article className="admin-queue-item" key={request.id}>
-                          <span className="admin-person-avatar">{request.name.split(' ').map((part) => part[0]).join('')}</span>
-                          <div className="admin-queue-person"><strong>{request.name}</strong><span>{request.email}</span><small>{request.program} · {request.campus} campus</small></div>
-                          <button className="admin-button admin-button-dark" type="button" onClick={() => decideVerification(request, 'Verified')}>Verify demo</button>
+                      {pendingUsers.slice(0, 3).map((user) => (
+                        <article className="admin-queue-item" key={user.id}>
+                          <span className="admin-person-avatar">{user.full_name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</span>
+                          <div className="admin-queue-person"><strong>{user.full_name}</strong><span>{user.email}</span><small>{user.university}</small></div>
+                          <button className="admin-button admin-button-dark" type="button" onClick={() => void runAction(() => setVerification(user.id, 'verified'), `${user.full_name} verified.`)}>Verify</button>
                         </article>
                       ))}
-                      {!verificationQueue.some((request) => request.status === 'Pending') && <AdminEmptyState />}
+                      {!pendingUsers.length && <AdminEmptyState />}
                     </div>
-                    <div className="admin-panel-footnote"><ShieldCheck size={14} /> Email domain is checked by the demo registration form; no student identity documents are collected.</div>
                   </AdminPanel>
-
                   <AdminPanel className="admin-category-panel">
-                    <AdminPanelHeading title="Category demand ledger" description="Sample active listing distribution by category." action={<span className="admin-inline-sample">Sample</span>} />
+                    <AdminPanelHeading title="Category performance" description="Active approved listing counts by category." action={<span className="admin-inline-sample">Database</span>} />
                     <div className="admin-chart admin-category-chart">
                       <ResponsiveContainer width="100%" height="100%">
                         <BarChart data={categoryPerformance} margin={{ top: 6, right: 4, left: -20, bottom: 20 }}>
                           <CartesianGrid stroke="#707978" strokeDasharray="3 5" opacity={0.18} vertical={false} />
                           <XAxis dataKey="category" axisLine={false} tickLine={false} tick={{ fill: '#59615e', fontSize: 10 }} interval={0} angle={-18} textAnchor="end" height={42} />
-                          <YAxis axisLine={false} tickLine={false} tick={{ fill: '#59615e', fontSize: 10 }} />
+                          <YAxis axisLine={false} tickLine={false} tick={{ fill: '#59615e', fontSize: 10 }} allowDecimals={false} />
                           <Tooltip />
-                          <Bar dataKey="active" name="Sample active listings" fill="#073b3a" radius={[5, 5, 0, 0]} />
+                          <Bar dataKey="active" name="Active listings" fill="#073b3a" radius={[5, 5, 0, 0]} />
                         </BarChart>
                       </ResponsiveContainer>
                     </div>
                   </AdminPanel>
                 </div>
-
-                <div className="admin-bottom-grid">
-                  <AdminPanel>
-                    <AdminPanelHeading title="Revenue overview" description="Completed rental GMV and recorded commission from shared settlement transactions · deposits excluded." action={<Link to="/admin/analytics">View analytics <ArrowRight size={14} /></Link>} />
-                    <div className="admin-chart admin-revenue-chart">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <AreaChart data={monthlyRevenue} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
-                          <defs><linearGradient id="adminRevenueFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#073b3a" stopOpacity={0.26} /><stop offset="100%" stopColor="#073b3a" stopOpacity={0.02} /></linearGradient></defs>
-                          <CartesianGrid stroke="#707978" strokeDasharray="3 5" opacity={0.18} vertical={false} />
-                          <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#59615e', fontSize: 11 }} />
-                          <YAxis axisLine={false} tickLine={false} tick={{ fill: '#59615e', fontSize: 10 }} tickFormatter={(value) => `₹${Math.round(Number(value) / 1000)}k`} width={42} />
-                          <Tooltip formatter={(value) => [formatRupees(Number(value)), 'Recorded demo platform revenue']} />
-                          <Area type="monotone" dataKey="commission" name="Recorded demo commission" stroke="#073b3a" strokeWidth={2.5} fill="url(#adminRevenueFill)" />
-                        </AreaChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </AdminPanel>
-                  <AdminPanel className="admin-handover-panel">
-                    <AdminPanelHeading title="Campus handover locations" description="Sample UPES Dehradun pickup activity." action={<MapPin size={18} />} />
-                    <div className="admin-handover-map"><div className="admin-map-grid" /><span className="admin-map-pin admin-map-pin-one"><MapPin size={16} /></span><span className="admin-map-pin admin-map-pin-two"><MapPin size={16} /></span><strong>UPES Dehradun · Sample map</strong><small>Illustrative campus area</small></div>
-                    <div className="admin-location-list">{handoverSpots.map((spot) => <div key={spot.name}><span>{spot.name}</span><strong>{spot.share}%</strong><i><b style={{ width: `${spot.share}%` }} /></i></div>)}</div>
-                  </AdminPanel>
-                </div>
-              </>
-            )}
-
-            {currentSection === 'verifications' && (
-              <AdminPanel>
-                <AdminPanelHeading title="Student identity approvals" description="All profiles and decisions are sample data; do not upload real identity documents." action={<span className="admin-inline-sample">UPES student domain: @{UPES_STUDENT_EMAIL_DOMAIN}</span>} />
-                <AdminSearchTools query={query} onQueryChange={setQuery} status={statusFilter} onStatusChange={setStatusFilter} statuses={sectionStatuses} />
-                <div className="admin-table-scroll"><table className="admin-table">
-                  <thead><tr><th>Student</th><th>Demo university email</th><th>Program &amp; campus</th><th>Status</th><th>Actions</th></tr></thead>
-                  <tbody>{visibleVerifications.map((request) => <tr key={request.id}><td><strong>{request.name}</strong><small>{request.id}</small></td><td>{request.email}</td><td>{request.program}<small>{request.campus} · UPES Dehradun</small></td><td><StatusBadge>{request.status}</StatusBadge></td><td className="admin-table-actions">{request.status === 'Pending' ? <><button type="button" className="admin-button admin-button-light" onClick={() => showNotice(`Clarification requested for ${request.name}'s sample record.`)}>Clarify</button><button type="button" className="admin-button admin-button-dark" onClick={() => decideVerification(request, 'Verified')}>Verify</button><button type="button" className="admin-button admin-button-danger" onClick={() => decideVerification(request, 'Declined')}>Decline</button></> : <button type="button" className="admin-button admin-button-light" onClick={() => showNotice('Sample verification record opened.')}>View record</button>}</td></tr>)}</tbody>
-                </table>{visibleVerifications.length === 0 && <AdminEmptyState />}</div>
-              </AdminPanel>
-            )}
-
-            {currentSection === 'users' && (
-              <AdminPanel>
-                <AdminPanelHeading title="User management" description="Search and update the status of sample student accounts." action={<span className="admin-inline-sample">{users.length} sample records</span>} />
-                <AdminSearchTools query={query} onQueryChange={setQuery} status={statusFilter} onStatusChange={setStatusFilter} statuses={sectionStatuses} />
-                <div className="admin-table-scroll"><table className="admin-table">
-                  <thead><tr><th>Student account</th><th>University email</th><th>Campus</th><th>Joined · sample</th><th>Role</th><th>Status / action</th></tr></thead>
-                  <tbody>{visibleUsers.map((user) => <tr key={user.id}><td><strong>{user.name}</strong><small>{user.id}</small></td><td>{user.email}</td><td>{user.campus} · UPES</td><td>{user.joined}</td><td><span className="admin-role-tag">Student</span></td><td className="admin-table-actions"><StatusBadge>{user.status}</StatusBadge><button type="button" className={`admin-button ${user.status === 'Suspended' ? 'admin-button-dark' : 'admin-button-light'}`} onClick={() => toggleUser(user)}>{user.status === 'Suspended' ? 'Restore' : 'Suspend'}</button></td></tr>)}</tbody>
-                </table>{visibleUsers.length === 0 && <AdminEmptyState />}</div>
-                <p className="admin-panel-footnote"><ShieldCheck size={14} /> Student registration cannot assign admin privileges. The demo admin session uses a separate route and role store.</p>
-              </AdminPanel>
-            )}
-
-            {currentSection === 'listings' && (
-              <AdminPanel>
-                <AdminPanelHeading title="Product listing management" description="Pause or resume listings in this local demo view. No marketplace records are sent to a server." action={<span className="admin-inline-sample">{products.length} catalogue items</span>} />
-                <AdminSearchTools query={query} onQueryChange={setQuery} status={statusFilter} onStatusChange={setStatusFilter} statuses={sectionStatuses} />
-                <div className="admin-table-scroll"><table className="admin-table">
-                  <thead><tr><th>Listing</th><th>Owner</th><th>Category</th><th>Rental price</th><th>Deposit</th><th>Status / action</th></tr></thead>
-                  <tbody>{visibleProducts.map((product) => {
-                    const isPaused = pausedListings.includes(product.id)
-                    return <tr key={product.id}><td><strong>{product.name}</strong><small>{product.id}</small></td><td>{product.owner}<small>{product.location}</small></td><td>{product.categoryLabel ?? product.category}</td><td>{formatRupees(product.dailyPrice)} / day</td><td>{product.deposit}<small>Refundable · not revenue</small></td><td className="admin-table-actions"><StatusBadge>{isPaused ? 'Paused' : 'Active'}</StatusBadge><button type="button" className="admin-button admin-button-light" onClick={() => toggleListing(product.id)}>{isPaused ? <><Play size={13} /> Resume</> : <><Pause size={13} /> Pause</>}</button><Link className="admin-button admin-button-light" to={`/product/${product.id}`}>View</Link></td></tr>
-                  })}</tbody>
-                </table>{visibleProducts.length === 0 && <AdminEmptyState />}</div>
-              </AdminPanel>
-            )}
-
-            {currentSection === 'bookings' && (
-              <AdminPanel>
-                <AdminPanelHeading title="Booking management" description="All local demonstration bookings from the shared lifecycle store. Deposits are displayed separately from rental amounts." action={<span className="admin-inline-sample">{bookings.length} demo bookings</span>} />
-                <div className="admin-booking-filter" role="group" aria-label="Booking records">
-                  {(['All Orders', 'Action Required'] as const).map((filter) => <button key={filter} type="button" className={activeBookingFilter === filter ? 'active' : ''} onClick={() => setActiveBookingFilter(filter)}>{filter} {filter === 'Action Required' && `(${bookings.filter((booking) => booking.actionRequired).length})`}</button>)}
-                </div>
-                <AdminSearchTools query={query} onQueryChange={setQuery} status={statusFilter} onStatusChange={setStatusFilter} statuses={sectionStatuses} />
-                <div className="admin-table-scroll"><table className="admin-table">
-                  <thead><tr><th>Booking / item</th><th>Renter ↔ lender</th><th>Rental charge</th><th>Refundable deposit</th><th>Rental dates</th><th>Status / payment</th></tr></thead>
-                  <tbody>{visibleBookings.map((booking) => {
-                    const record = demoBookings.find((item) => item.id === booking.bookingId)
-                    return <tr key={booking.id}><td><strong>{booking.product}</strong><small>{booking.id}</small></td><td>{booking.renter}<small>Renter · {booking.lender} lender</small></td><td>{formatRupees(booking.rentalAmount)}<small>Rental charge · commission snapshot {record?.commissionPercent ?? commissionPercent}%</small></td><td>{formatRupees(booking.deposit)}<small>Refundable · not revenue</small></td><td>{booking.date}</td><td className="admin-table-actions"><StatusBadge>{booking.status}</StatusBadge><small>{record?.paymentStatus.replace(/_/g, ' ') ?? 'No payment record'}</small></td></tr>
-                  })}</tbody>
-                </table>{visibleBookings.length === 0 && <AdminEmptyState />}</div>
-              </AdminPanel>
-            )}
-
-            {currentSection === 'reports' && (
-              <AdminPanel>
-                <AdminPanelHeading title="Reported listings" description="Review sample listing reports. Actions update only this page's demonstration state." action={<span className="admin-inline-sample">{reports.filter((report) => report.status === 'Open').length} open reports</span>} />
-                <AdminSearchTools query={query} onQueryChange={setQuery} status={statusFilter} onStatusChange={setStatusFilter} statuses={sectionStatuses} />
-                <div className="admin-table-scroll"><table className="admin-table">
-                  <thead><tr><th>Report / listing</th><th>Reported by</th><th>Reason</th><th>Received · sample</th><th>Status / action</th></tr></thead>
-                  <tbody>{visibleReports.map((report) => <tr key={report.id}><td><strong>{report.product}</strong><small>{report.id}</small></td><td>{report.reporter}<small>Sample UPES student</small></td><td>{report.reason}</td><td>{report.reported}</td><td className="admin-table-actions"><StatusBadge>{report.status}</StatusBadge><button type="button" className="admin-button admin-button-dark" onClick={() => reviewReport(report)}>{report.status === 'Reviewed' ? 'Reopen' : 'Mark reviewed'}</button></td></tr>)}</tbody>
-                </table>{visibleReports.length === 0 && <AdminEmptyState />}</div>
-              </AdminPanel>
-            )}
-
-            {currentSection === 'messages' && (
-              <AdminPanel>
-                <AdminPanelHeading
-                  title="Reported conversations"
-                  description="Review conversations reported by students. Messages and reports exist only in this browser's demonstration storage."
-                  action={<span className="admin-inline-sample">{reportedConversations.filter((conversation) => conversation.report?.status === 'open').length} open reports</span>}
-                />
-                <AdminSearchTools query={query} onQueryChange={setQuery} status={statusFilter} onStatusChange={setStatusFilter} statuses={sectionStatuses} />
-                <div className="admin-table-scroll"><table className="admin-table">
-                  <thead><tr><th>Conversation / listing</th><th>Participants</th><th>Reported by</th><th>Reason</th><th>Received · local</th><th>Status / action</th></tr></thead>
-                  <tbody>{visibleConversationReports.map((conversation) => {
-                    const report = conversation.report
-                    if (!report) return null
-                    const status = report.status === 'open' ? 'Open' : 'Reviewed'
-                    const reporter = conversation.participants.find((participant) => participant.email.toLowerCase() === report.reportedBy.toLowerCase())
-                    const latestMessage = conversation.messages[conversation.messages.length - 1]
-                    return <tr key={conversation.id}>
-                      <td><strong>{conversation.product.name}</strong><small>{conversation.id} · {latestMessage ? latestMessage.body.slice(0, 60) : 'No messages'}</small></td>
-                      <td>{conversation.participants.map((participant) => participant.fullName).join(' ↔ ')}<small>UPES student demo accounts</small></td>
-                      <td>{reporter?.fullName ?? report.reportedBy}<small>{report.reportedBy}</small></td>
-                      <td>{report.reason}</td>
-                      <td>{new Date(report.createdAt).toLocaleString('en-IN')}</td>
-                      <td className="admin-table-actions"><StatusBadge>{status}</StatusBadge><button type="button" className="admin-button admin-button-dark" disabled={status === 'Reviewed'} onClick={() => reviewConversationReport(conversation.id)}>{status === 'Reviewed' ? 'Reviewed' : 'Mark reviewed'}</button></td>
-                    </tr>
-                  })}</tbody>
-                </table>{visibleConversationReports.length === 0 && <AdminEmptyState />}</div>
-                <p className="admin-panel-footnote"><ShieldCheck size={14} /> This frontend-only admin review is for demonstration and does not provide production moderation or security.</p>
-              </AdminPanel>
-            )}
-
-            {currentSection === 'disputes' && (
-              <AdminPanel>
-                <AdminPanelHeading title="Dispute management" description="Disputes from the shared booking store. Resolving a case records only simulated financial transactions." action={<span className="admin-inline-sample">{disputes.length} open demo cases</span>} />
-                <AdminSearchTools query={query} onQueryChange={setQuery} status={statusFilter} onStatusChange={setStatusFilter} statuses={sectionStatuses} />
-                <div className="admin-table-scroll"><table className="admin-table">
-                  <thead><tr><th>Case / listing</th><th>Renter ↔ lender</th><th>Reason</th><th>Deposit shown</th><th>Resolution</th></tr></thead>
-                  <tbody>{visibleDisputes.map((dispute) => <tr key={dispute.id}><td><strong>{dispute.product}</strong><small>{dispute.id}</small></td><td>{dispute.renter}<small>Renter · {dispute.lender} lender</small></td><td>{dispute.reason}</td><td>{formatRupees(dispute.amount)}<small>Refundable · excluded from revenue</small></td><td className="admin-table-actions"><StatusBadge>{dispute.status}</StatusBadge><button type="button" className="admin-button admin-button-dark" onClick={() => resolveDemoDispute(dispute, 'complete')}>Complete &amp; refund deposit</button><button type="button" className="admin-button admin-button-danger" onClick={() => resolveDemoDispute(dispute, 'refund')}>Full refund</button></td></tr>)}</tbody>
-                </table>{visibleDisputes.length === 0 && <AdminEmptyState />}</div>
-                <p className="admin-panel-footnote"><ShieldCheck size={14} /> Demo admin actions affect local booking records only and are not real escrow decisions.</p>
-              </AdminPanel>
-            )}
-
-            {currentSection === 'transactions' && (
-              <AdminPanel>
-                <AdminPanelHeading title="Transaction history" description="Shared local transaction ledger, including simulated payments, refunds, and lender settlements." action={<button type="button" className="admin-inline-action" onClick={exportAuditLog}><Download size={14} /> Export demo CSV</button>} />
-                <AdminSearchTools query={query} onQueryChange={setQuery} status={statusFilter} onStatusChange={setStatusFilter} statuses={sectionStatuses} />
-                <div className="admin-table-scroll"><table className="admin-table">
-                  <thead><tr><th>Transaction / booking</th><th>Item &amp; participants</th><th>Transaction amount</th><th>Rental charge</th><th>Commission snapshot</th><th>Refundable deposit</th><th>Type / status</th></tr></thead>
-                  <tbody>{visibleTransactions.map((transaction) => {
-                    const booking = demoBookings.find((item) => item.id === transaction.bookingId)
-                    const status = `${transaction.type} · ${transaction.status.replace(/_/g, ' ')}`
-                    return <tr key={transaction.id}><td><strong>{transaction.id}</strong><small>{transaction.bookingId} · {new Date(transaction.createdAt).toLocaleString('en-IN')}</small></td><td>{transaction.productName}<small>{transaction.studentEmail} ↔ {transaction.lenderEmail || 'Sample lender'}</small></td><td>{formatRupees(transaction.amount)}</td><td>{formatRupees(transaction.rentalCharge)}</td><td>{formatRupees(transaction.commissionAmount)}<small>{booking?.commissionPercent ?? commissionPercent}% snapshot · revenue only on settlement</small></td><td>{formatRupees(transaction.deposit)}<small>Refunded: {formatRupees(transaction.depositRefunded)} · not revenue</small></td><td><StatusBadge>{status}</StatusBadge></td></tr>
-                  })}</tbody>
-                </table>{visibleTransactions.length === 0 && <AdminEmptyState />}</div>
-                <p className="admin-panel-footnote"><CircleDollarSign size={14} /> Commission revenue totals only completed settlement records. Refundable security deposits are never included.</p>
-              </AdminPanel>
-            )}
-
-            {currentSection === 'analytics' && (
-              <div className="admin-analytics-grid">
-                <AdminPanel className="admin-analytics-wide">
-                  <AdminPanelHeading title="Revenue analytics" description="Completed rental GMV and commission from shared simulated settlement transactions." action={<span className="admin-inline-sample">Demo · INR</span>} />
-                  <div className="admin-chart admin-analytics-chart">
+                <AdminPanel>
+                  <AdminPanelHeading title="Revenue overview" description="Completed rental GMV and commission from recorded settlements. Deposits are excluded." action={<Link to="/admin/analytics">View analytics <ArrowRight size={14} /></Link>} />
+                  <div className="admin-chart admin-revenue-chart">
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart data={monthlyRevenue} margin={{ top: 14, right: 12, left: 0, bottom: 0 }}>
                         <defs><linearGradient id="adminGmvFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#4d6716" stopOpacity={0.2} /><stop offset="100%" stopColor="#4d6716" stopOpacity={0.015} /></linearGradient></defs>
                         <CartesianGrid stroke="#707978" strokeDasharray="3 5" opacity={0.18} vertical={false} />
                         <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#59615e', fontSize: 12 }} />
                         <YAxis axisLine={false} tickLine={false} tick={{ fill: '#59615e', fontSize: 11 }} tickFormatter={(value) => `₹${Math.round(Number(value) / 1000)}k`} width={48} />
-                        <Tooltip formatter={(value, name) => [formatRupees(Number(value)), name === 'commission' ? 'Recorded demo platform revenue' : 'Completed demo rental GMV']} />
-                        <Area type="monotone" dataKey="rentalGross" name="Completed demo GMV" stroke="#4d6716" strokeWidth={2} fill="url(#adminGmvFill)" />
-                        <Area type="monotone" dataKey="commission" name="Recorded demo commission" stroke="#073b3a" strokeWidth={2.5} fill="transparent" />
+                        <Tooltip formatter={(value, name) => [formatRupees(Number(value)), name === 'commission' ? 'Platform commission revenue' : 'Completed rental GMV']} />
+                        <Area type="monotone" dataKey="rentalGross" name="Rental GMV" stroke="#4d6716" strokeWidth={2} fill="url(#adminGmvFill)" />
+                        <Area type="monotone" dataKey="commission" name="Commission" stroke="#073b3a" strokeWidth={2.5} fill="transparent" />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
-                  <div className="admin-analytics-legend"><span><i className="gmv" /> Completed demo rental GMV</span><span><i className="commission" /> Recorded demo commission</span><span>Deposits excluded</span></div>
+                </AdminPanel>
+              </>
+            )}
+
+            {!isLoading && !error && currentSection === 'verifications' && (
+              <AdminPanel>
+                <AdminPanelHeading title="Student verification" description={`Student accounts use the @${UPES_STUDENT_EMAIL_DOMAIN} domain; identity review is an administrator action.`} />
+                <AdminSearchTools query={query} onQueryChange={setQuery} status={statusFilter} onStatusChange={setStatusFilter} statuses={sectionStatuses} />
+                <div className="admin-table-scroll"><table className="admin-table">
+                  <thead><tr><th>Student</th><th>Email</th><th>University</th><th>Joined</th><th>Status / action</th></tr></thead>
+                  <tbody>{visibleUsers.filter((user) => user.verification_status !== 'verified' || statusFilter !== 'pending').map((user) => (
+                    <tr key={user.id}><td><strong>{user.full_name}</strong><small>{user.id}</small></td><td>{user.email}</td><td>{user.university}</td><td>{new Date(user.created_at).toLocaleDateString('en-IN')}</td><td className="admin-table-actions"><StatusBadge>{user.verification_status}</StatusBadge>{user.verification_status !== 'verified' && <><button type="button" className="admin-button admin-button-dark" onClick={() => void runAction(() => setVerification(user.id, 'verified'), `${user.full_name} verified.`)}>Verify</button><button type="button" className="admin-button admin-button-light" onClick={() => void runAction(() => setVerification(user.id, 'rejected'), `${user.full_name} verification rejected.`)}>Reject</button></>}</td></tr>
+                  ))}</tbody>
+                </table>{visibleUsers.filter((user) => user.verification_status !== 'verified' || statusFilter !== 'pending').length === 0 && <AdminEmptyState />}</div>
+              </AdminPanel>
+            )}
+
+            {!isLoading && !error && currentSection === 'users' && (
+              <AdminPanel>
+                <AdminPanelHeading title="User management" description="Manage student account status using administrator-authorized database updates." />
+                <AdminSearchTools query={query} onQueryChange={setQuery} status={statusFilter} onStatusChange={setStatusFilter} statuses={sectionStatuses} />
+                <div className="admin-table-scroll"><table className="admin-table">
+                  <thead><tr><th>Student</th><th>Email</th><th>University</th><th>Joined</th><th>Verification</th><th>Account action</th></tr></thead>
+                  <tbody>{visibleUsers.map((user) => <tr key={user.id}><td><strong>{user.full_name}</strong><small>{user.id}</small></td><td>{user.email}</td><td>{user.university}</td><td>{new Date(user.created_at).toLocaleDateString('en-IN')}</td><td><StatusBadge>{user.verification_status}</StatusBadge></td><td className="admin-table-actions"><StatusBadge>{user.account_status}</StatusBadge><button type="button" className="admin-button admin-button-light" onClick={() => void runAction(() => setAccountStatus(user.id, user.account_status === 'suspended' ? 'active' : 'suspended'), `${user.full_name}'s account status updated.`)}>{user.account_status === 'suspended' ? 'Reactivate' : 'Suspend'}</button></td></tr>)}</tbody>
+                </table>{visibleUsers.length === 0 && <AdminEmptyState />}</div>
+              </AdminPanel>
+            )}
+
+            {!isLoading && !error && currentSection === 'listings' && (
+              <AdminPanel>
+                <AdminPanelHeading title="Product listing management" description="Review public listings, moderation status, prices and availability. Listing is free." />
+                <AdminSearchTools query={query} onQueryChange={setQuery} status={statusFilter} onStatusChange={setStatusFilter} statuses={sectionStatuses} />
+                <div className="admin-table-scroll"><table className="admin-table">
+                  <thead><tr><th>Listing</th><th>Owner</th><th>Category</th><th>Daily price</th><th>Deposit</th><th>Status / action</th></tr></thead>
+                  <tbody>{visibleListings.map((listing) => {
+                    const owner = userById.get(listing.owner_id)
+                    const paused = listing.listing_status === 'paused'
+                    const badge = listing.moderation_status === 'pending' ? 'Pending' : listing.listing_status
+                    return                     <tr key={listing.id}><td><strong>{listing.name}</strong><small>{listing.id}</small></td><td>{owner?.full_name ?? 'Student'}<small>{owner?.email ?? ''} · {listing.pickup_location}</small></td><td>{categoryLabels[listing.category]}</td><td>{formatRupees(listing.daily_price)} / day</td><td>{formatRupees(listing.security_deposit)}<small>Refundable · not revenue</small></td><td className="admin-table-actions"><StatusBadge>{badge}</StatusBadge>{listing.moderation_status === 'pending' && <button type="button" className="admin-button admin-button-dark" onClick={() => void runAction(() => approveListing(listing.id), 'Listing approved and activated.')}>Approve</button>}{listing.moderation_status === 'approved' && listing.listing_status !== 'removed' && <button type="button" className="admin-button admin-button-light" onClick={() => void runAction(() => setListingStatus(listing.id, paused ? 'active' : 'paused'), paused ? 'Listing resumed.' : 'Listing paused.')}>{paused ? <><Play size={13} /> Resume</> : <><Pause size={13} /> Pause</>}</button>}<Link className="admin-button admin-button-light" to={`/product/${listing.id}`}>View</Link></td></tr>
+                  })}</tbody>
+                </table>{visibleListings.length === 0 && <AdminEmptyState />}</div>
+              </AdminPanel>
+            )}
+
+            {!isLoading && !error && currentSection === 'bookings' && (
+              <AdminPanel>
+                <AdminPanelHeading title="Booking management" description="Database booking records. Security deposits remain separate from rental charges." />
+                <AdminSearchTools query={query} onQueryChange={setQuery} status={statusFilter} onStatusChange={setStatusFilter} statuses={sectionStatuses} />
+                <div className="admin-table-scroll"><table className="admin-table">
+                  <thead><tr><th>Booking / item</th><th>Renter ↔ lender</th><th>Rental charge</th><th>Refundable deposit</th><th>Rental dates</th><th>Status / payment</th></tr></thead>
+                  <tbody>{visibleBookings.map((booking) => <tr key={booking.id}><td><strong>{booking.listing_name_snapshot}</strong><small>{booking.id}</small></td><td>{userById.get(booking.renter_id)?.full_name ?? 'Student'}<small>Renter · {userById.get(booking.owner_id)?.full_name ?? 'Student'} lender</small></td><td>{formatRupees(booking.rental_charge)}<small>Commission snapshot {booking.commission_percent}%</small></td><td>{formatRupees(booking.security_deposit)}<small>Refundable · not revenue</small></td><td>{new Date(booking.start_at).toLocaleString('en-IN')} – {new Date(booking.end_at).toLocaleString('en-IN')}</td><td><StatusBadge>{bookingStatusLabels[booking.status]}</StatusBadge><small>{booking.payment_status.replace(/_/g, ' ')}</small></td></tr>)}</tbody>
+                </table>{visibleBookings.length === 0 && <AdminEmptyState />}</div>
+              </AdminPanel>
+            )}
+
+            {!isLoading && !error && currentSection === 'reports' && (
+              <AdminPanel>
+                <AdminPanelHeading title="Reported listings" description="Review reports submitted by authenticated students." />
+                <AdminSearchTools query={query} onQueryChange={setQuery} status={statusFilter} onStatusChange={setStatusFilter} statuses={sectionStatuses} />
+                <div className="admin-table-scroll"><table className="admin-table">
+                  <thead><tr><th>Report / listing</th><th>Reported by</th><th>Reason</th><th>Received</th><th>Status / action</th></tr></thead>
+                  <tbody>{visibleListingReports.map((report) => <tr key={report.id}><td><strong>{listingById.get(report.listing_id)?.name ?? 'Listing unavailable'}</strong><small>{report.id}</small></td><td>{userById.get(report.reported_by)?.email ?? 'Student'}</td><td>{report.reason}</td><td>{new Date(report.created_at).toLocaleString('en-IN')}</td><td className="admin-table-actions"><StatusBadge>{report.status}</StatusBadge>{report.status === 'open' && <button type="button" className="admin-button admin-button-dark" onClick={() => void runAction(() => reviewListingReport(report.id), 'Listing report marked reviewed.')}>Mark reviewed</button>}</td></tr>)}</tbody>
+                </table>{visibleListingReports.length === 0 && <AdminEmptyState />}</div>
+              </AdminPanel>
+            )}
+
+            {!isLoading && !error && currentSection === 'messages' && (
+              <AdminPanel>
+                <AdminPanelHeading title="Reported conversations" description="Review report metadata. Message bodies are not shown in this moderation list." />
+                <AdminSearchTools query={query} onQueryChange={setQuery} status={statusFilter} onStatusChange={setStatusFilter} statuses={sectionStatuses} />
+                <div className="admin-table-scroll"><table className="admin-table">
+                  <thead><tr><th>Report / conversation</th><th>Listing</th><th>Reported by</th><th>Reason</th><th>Received</th><th>Status / action</th></tr></thead>
+                  <tbody>{visibleConversationReports.map((report) => {
+                    const conversation = conversationById.get(report.conversation_id)
+                    return <tr key={report.id}><td><strong>{report.id}</strong><small>{report.conversation_id}</small></td><td>{conversation ? listingById.get(conversation.listing_id)?.name ?? conversation.listing_id : 'Conversation unavailable'}</td><td>{userById.get(report.reported_by)?.email ?? 'Student'}</td><td>{report.reason}</td><td>{new Date(report.created_at).toLocaleString('en-IN')}</td><td className="admin-table-actions"><StatusBadge>{report.status}</StatusBadge>{report.status === 'open' && <button type="button" className="admin-button admin-button-dark" onClick={() => void runAction(() => reviewConversationReport(report.id), 'Conversation report marked reviewed.')}>Mark reviewed</button>}</td></tr>
+                  })}</tbody>
+                </table>{visibleConversationReports.length === 0 && <AdminEmptyState />}</div>
+              </AdminPanel>
+            )}
+
+            {!isLoading && !error && currentSection === 'disputes' && (
+              <AdminPanel>
+                <AdminPanelHeading title="Dispute management" description="Resolution uses an administrator-only database function and writes simulated financial records atomically." />
+                <AdminSearchTools query={query} onQueryChange={setQuery} status={statusFilter} onStatusChange={setStatusFilter} statuses={sectionStatuses} />
+                <div className="admin-table-scroll"><table className="admin-table">
+                  <thead><tr><th>Case / listing</th><th>Renter ↔ lender</th><th>Reason</th><th>Deposit</th><th>Resolution</th></tr></thead>
+                  <tbody>{disputedBookings.filter((booking) => matchesSearch(query, booking.id, booking.listing_name_snapshot, booking.dispute_reason ?? '')).map((booking) => <tr key={booking.id}><td><strong>{booking.listing_name_snapshot}</strong><small>{booking.id}</small></td><td>{userById.get(booking.renter_id)?.full_name ?? 'Student'}<small>Renter · {userById.get(booking.owner_id)?.full_name ?? 'Student'} lender</small></td><td>{booking.dispute_reason ?? 'No reason provided'}</td><td>{formatRupees(booking.security_deposit)}<small>Refundable · excluded from revenue</small></td><td className="admin-table-actions"><button type="button" className="admin-button admin-button-dark" onClick={() => void runAction(() => resolveDispute(booking.id, 'complete'), 'Dispute completed; simulated settlement and deposit refund recorded.')}>Complete &amp; refund deposit</button><button type="button" className="admin-button admin-button-danger" onClick={() => void runAction(() => resolveDispute(booking.id, 'refund'), 'Dispute resolved with a simulated full refund.')}>Full refund</button></td></tr>)}</tbody>
+                </table>{disputedBookings.length === 0 && <AdminEmptyState />}</div>
+              </AdminPanel>
+            )}
+
+            {!isLoading && !error && currentSection === 'transactions' && (
+              <AdminPanel>
+                <AdminPanelHeading title="Transaction history" description="Simulated payments, refunds and settlements stored in Supabase." action={<button type="button" className="admin-inline-action" onClick={exportAuditLog}><Download size={14} /> Export CSV</button>} />
+                <AdminSearchTools query={query} onQueryChange={setQuery} status={statusFilter} onStatusChange={setStatusFilter} statuses={sectionStatuses} />
+                <div className="admin-table-scroll"><table className="admin-table">
+                  <thead><tr><th>Transaction / booking</th><th>Item</th><th>Amount</th><th>Rental charge</th><th>Commission</th><th>Refundable deposit</th><th>Type / status</th></tr></thead>
+                  <tbody>{visibleTransactions.map((transaction) => {
+                    const booking = bookings.find((item) => item.id === transaction.booking_id)
+                    return <tr key={transaction.id}><td><strong>{transaction.id}</strong><small>{transaction.booking_id} · {new Date(transaction.created_at).toLocaleString('en-IN')}</small></td><td>{booking?.listing_name_snapshot ?? transaction.booking_id}</td><td>{formatRupees(transaction.amount)}</td><td>{formatRupees(transaction.rental_charge)}</td><td>{formatRupees(transaction.commission_amount)}<small>Revenue recorded on settlement</small></td><td>{formatRupees(transaction.security_deposit)}<small>Returned: {formatRupees(transaction.deposit_refunded)} · not revenue</small></td><td><StatusBadge>{transaction.transaction_type} · {transaction.status.replace(/_/g, ' ')}</StatusBadge></td></tr>
+                  })}</tbody>
+                </table>{visibleTransactions.length === 0 && <AdminEmptyState />}</div>
+              </AdminPanel>
+            )}
+
+            {!isLoading && !error && currentSection === 'analytics' && stats && (
+              <div className="admin-analytics-grid">
+                <AdminPanel className="admin-analytics-wide">
+                  <AdminPanelHeading title="Revenue analytics" description="Completed rental GMV and platform commission from settled database records." action={<span className="admin-inline-sample">INR</span>} />
+                  <div className="admin-chart admin-analytics-chart">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={monthlyRevenue} margin={{ top: 14, right: 12, left: 0, bottom: 0 }}>
+                        <defs><linearGradient id="adminAnalyticsFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#4d6716" stopOpacity={0.2} /><stop offset="100%" stopColor="#4d6716" stopOpacity={0.015} /></linearGradient></defs>
+                        <CartesianGrid stroke="#707978" strokeDasharray="3 5" opacity={0.18} vertical={false} />
+                        <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#59615e', fontSize: 12 }} />
+                        <YAxis axisLine={false} tickLine={false} tick={{ fill: '#59615e', fontSize: 11 }} tickFormatter={(value) => `₹${Math.round(Number(value) / 1000)}k`} width={48} />
+                        <Tooltip formatter={(value, name) => [formatRupees(Number(value)), name === 'commission' ? 'Platform commission' : 'Completed rental GMV']} />
+                        <Area type="monotone" dataKey="rentalGross" name="Rental GMV" stroke="#4d6716" strokeWidth={2} fill="url(#adminAnalyticsFill)" />
+                        <Area type="monotone" dataKey="commission" name="Commission" stroke="#073b3a" strokeWidth={2.5} fill="transparent" />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
                 </AdminPanel>
                 <AdminPanel>
-                  <AdminPanelHeading title="Category performance" description="Sample active listing distribution across campus categories." action={<BarChart3 size={18} />} />
-                  <div className="admin-category-rows">{categoryPerformance.map((category) => <div key={category.category}><span>{category.category}</span><strong>{category.active} <small>sample</small></strong><i><b style={{ width: `${category.active / 289 * 100}%` }} /></i></div>)}</div>
+                  <AdminPanelHeading title="Category performance" description="Approved active listings by category." action={<BarChart3 size={18} />} />
+                  <div className="admin-category-rows">{categoryPerformance.map((category) => <div key={category.category}><span>{category.category}</span><strong>{category.active}</strong><i><b style={{ width: `${category.active / Math.max(1, ...categoryPerformance.map((item) => item.active)) * 100}%` }} /></i></div>)}</div>
                 </AdminPanel>
                 <AdminPanel>
-                  <AdminPanelHeading title="Shared ledger summary" description="GMV includes completed rental charges only, not refundable deposits." action={<TrendingUp size={18} />} />
-                  <div className="admin-revenue-summary"><span>Completed rental GMV <strong>{formatRupees(completedGmv)}</strong></span><span>Recorded commission revenue <strong>{formatRupees(commissionRevenue)}</strong></span><span>Outstanding refundable deposits <strong>{formatRupees(outstandingDeposits)}</strong></span><span>Listing fees <strong>₹0 · free</strong></span></div>
-                </AdminPanel>
-                <AdminPanel>
-                  <AdminPanelHeading title="Platform settings" description="Commission rate used in demonstration calculations." action={<Settings size={18} />} />
-                  <label className="admin-setting-field"><span>Demonstration platform commission</span><select value={commissionPercent} onChange={(event) => setCommissionPercent(Number(event.target.value))}><option value={3}>3%</option><option value={4}>4%</option><option value={5}>5% · default</option></select></label>
-                  <p className="admin-panel-footnote">Rate changes are saved in local demo settings and do not affect real transactions.</p>
+                  <AdminPanelHeading title="Financial summary" description="Refundable security deposits are not platform revenue." action={<TrendingUp size={18} />} />
+                  <div className="admin-revenue-summary"><span>Completed rental GMV <strong>{formatRupees(Number(stats.gross_merchandise_value))}</strong></span><span>Commission revenue <strong>{formatRupees(Number(stats.platform_commission_revenue))}</strong></span><span>Lender earnings <strong>{formatRupees(Number(stats.lender_earnings))}</strong></span><span>Outstanding deposits <strong>{formatRupees(Number(stats.outstanding_refundable_deposits))}</strong></span><span>Average rating <strong>{stats.average_rating === null ? '—' : Number(stats.average_rating).toFixed(2)}</strong></span><span>Total reviews <strong>{stats.total_reviews}</strong></span></div>
                 </AdminPanel>
               </div>
             )}
 
-            {currentSection === 'settings' && (
+            {!isLoading && !error && currentSection === 'settings' && (
               <div className="admin-settings-grid">
                 <AdminPanel>
-                  <AdminPanelHeading title="Commission settings" description="Configure the demonstration platform fee for rental charges." action={<Settings size={18} />} />
-                  <label className="admin-setting-field"><span>Platform commission rate</span><select value={commissionPercent} onChange={(event) => { setCommissionPercent(Number(event.target.value)); showNotice(`Demo commission set to ${event.target.value}%.`) }}><option value={3}>3%</option><option value={4}>4%</option><option value={5}>5% · default</option></select></label>
+                  <AdminPanelHeading title="Commission settings" description="Commission rate is stored in the platform_settings table." action={<Settings size={18} />} />
+                  <label className="admin-setting-field"><span>Platform commission rate</span><select value={commissionPercent} onChange={(event) => void runAction(() => setCommissionPercent(Number(event.target.value)), `Commission set to ${event.target.value}%.`)}><option value={3}>3%</option><option value={4}>4%</option><option value={5}>5% · default</option></select></label>
                   <div className="admin-commission-example"><div><span>Example rental price</span><strong>₹500</strong></div><div><span>Platform commission ({commissionPercent}%)</span><strong>{formatRupees(500 * commissionPercent / 100)}</strong></div><div><span>Lender earnings</span><strong>{formatRupees(500 - 500 * commissionPercent / 100)}</strong></div></div>
                   <p className="admin-panel-footnote"><CircleDollarSign size={14} /> Listings are free. Refundable deposits are not commissionable revenue.</p>
                 </AdminPanel>
                 <AdminPanel>
-                  <AdminPanelHeading title="Demonstration controls" description="Local-only settings for the UPES Dehradun sample portal." action={<ShieldCheck size={18} />} />
+                  <AdminPanelHeading title="Platform configuration" description="Current marketplace configuration." action={<ShieldCheck size={18} />} />
                   <div className="admin-setting-list">
-                    <div><span><strong>Campus</strong><small>Current demonstration node</small></span><b>UPES Dehradun</b></div>
-                    <div><span><strong>Student email domain</strong><small>Case-insensitive match</small></span><b>@{UPES_STUDENT_EMAIL_DOMAIN}</b></div>
+                    <div><span><strong>Campus</strong><small>Demonstration campus</small></span><b>UPES Dehradun</b></div>
+                    <div><span><strong>Student email domain</strong><small>Case-insensitive validation</small></span><b>@{UPES_STUDENT_EMAIL_DOMAIN}</b></div>
                     <div><span><strong>Currency</strong><small>All financial values</small></span><b>Indian rupees (₹)</b></div>
-                    <div><span><strong>Listing charge</strong><small>No demo fee for creating a listing</small></span><b>Free</b></div>
+                    <div><span><strong>Listing charge</strong><small>No fee to publish</small></span><b>Free</b></div>
                   </div>
                 </AdminPanel>
                 <AdminPanel className="admin-access-note">
                   <ShieldCheck size={20} />
-                  <div><strong>Simulated admin access</strong><p>This panel is protected only by frontend demo state. It is not production authentication or authorization; use a trusted backend before handling real user or payment data.</p></div>
+                  <div><strong>Administrator authorization</strong><p>Admin access is validated by Supabase Auth and database roles. Frontend route protection is not a substitute for server-side security.</p></div>
                 </AdminPanel>
               </div>
             )}
 
-            <div className="admin-content-footer"><span><ShieldCheck size={14} /> Demonstration admin portal · UPES Dehradun</span><span>Sample data only · No live student records or payments</span></div>
+            {!isLoading && !error && currentSection === 'overview' && !stats && <AdminEmptyState />}
+            <div className="admin-content-footer"><span><ShieldCheck size={14} /> Administrator portal · UPES Dehradun</span><span>All figures from Supabase records · Simulated payment ledger</span></div>
           </div>
         </main>
       </div>
       {notice && <div className="toast-message admin-toast" role="status"><Check size={17} />{notice}</div>}
     </div>
   )
-}
-
-function AdminMetric({ icon, label, value, sub }: { icon: ReactNode; label: string; value: string; sub: string }) {
-  return <article className="admin-kpi-card"><div className="admin-kpi-label"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{sub}</small><span className="admin-kpi-sample">Demo metric</span></article>
-}
-
-function AdminPanelHeading({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
-  return <div className="admin-panel-heading"><div><h2>{title}</h2><p>{description}</p></div>{action && <div className="admin-panel-heading-action">{action}</div>}</div>
-}
-
-function InfoIcon() {
-  return <span className="admin-info-icon"><FileText size={16} /></span>
 }

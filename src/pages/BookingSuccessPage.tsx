@@ -58,7 +58,7 @@ function BookingSuccessPage() {
             <Link className="button button-dark" to="/my-bookings">View my bookings <ArrowRight size={16} /></Link>
             <Link className="button button-light" to={`/product/${booking.productId}`}>Back to listing</Link>
           </div>
-          <p className="booking-success-footnote"><Copy size={14} /> This local demonstration record is saved in this browser and remains subject to demo data being cleared.</p>
+          <p className="booking-success-footnote"><Copy size={14} /> This simulated booking exists only for the current browser session and is not stored in Supabase.</p>
         </section>
       </div>
     </main>

@@ -23,7 +23,7 @@ export default function NotificationsPage() {
           {unreadCount > 0 && <button className="button button-light" type="button" onClick={() => markAllNotificationsRead(email)}><CheckCheck size={16} /> Mark all read</button>}
         </header>
         <section className="rental-flow-card">
-          <div className="rental-card-heading"><div><span><Bell size={15} /></span><div><h2>Recent notifications</h2><p>Stored locally with your demonstration booking data.</p></div></div><span className="sample-pill">{unreadCount} unread</span></div>
+          <div className="rental-card-heading"><div><span><Bell size={15} /></span><div><h2>Recent notifications</h2><p>Simulated notifications in this browser session.</p></div></div><span className="sample-pill">{unreadCount} unread</span></div>
           {visibleNotifications.length ? (
             <div className="rental-notification-list">
               {visibleNotifications.map((notification) => (

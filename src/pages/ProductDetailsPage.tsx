@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -7,6 +7,7 @@ import {
   Camera,
   Check,
   ChevronRight,
+  Flag,
   Heart,
   Info,
   MapPin,
@@ -15,6 +16,7 @@ import {
   ShieldCheck,
   Star,
 } from 'lucide-react'
+import DatabaseState from '../components/DatabaseState'
 import { formatRupees, lenderEarnings, productCommission } from '../data/products'
 import { usePlatformSettings } from '../store/platformSettings'
 import { useProductStore } from '../store/products'
@@ -22,12 +24,7 @@ import { useMessageStore } from '../store/messages'
 import { useStudentSession } from '../store/studentSession'
 import { useWishlistStore } from '../store/wishlist'
 import { createConversationContext } from '../utils/messaging'
-
-const galleryPhotos = [
-  'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=1200&q=80',
-  'https://images.unsplash.com/photo-1502920917128-1aa500764cbd?auto=format&fit=crop&w=1200&q=80',
-  'https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?auto=format&fit=crop&w=1200&q=80',
-]
+import { supabase } from '../lib/supabase'
 
 function toInputDate(date: Date) {
   const year = date.getFullYear()
@@ -65,6 +62,10 @@ export default function ProductDetailsPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const products = useProductStore((state) => state.products)
+  const isLoading = useProductStore((state) => state.isLoading)
+  const hasLoaded = useProductStore((state) => state.hasLoaded)
+  const error = useProductStore((state) => state.error)
+  const refresh = useProductStore((state) => state.refresh)
   const commissionPercent = usePlatformSettings((state) => state.commissionPercent)
   const product = products.find((item) => item.id === id)
   const student = useStudentSession((state) => state.student)
@@ -79,12 +80,19 @@ export default function ProductDetailsPage() {
   const defaultReturnDate = product?.availabilityEnd && product.availabilityEnd < suggestedReturnDate
     ? product.availabilityEnd
     : suggestedReturnDate
-  const [photo, setPhoto] = useState(0)
   const [pickupDate, setPickupDate] = useState(() => defaultPickupDate)
   const [returnDate, setReturnDate] = useState(() => defaultReturnDate)
-  const [pickupSpot, setPickupSpot] = useState('UPES Central Library Plaza (Bidholi)')
+  const [pickupSpot, setPickupSpot] = useState('')
   const [toast, setToast] = useState('')
   const [descriptionTab, setDescriptionTab] = useState<'story' | 'safety'>('story')
+  const [reportOpen, setReportOpen] = useState(false)
+  const [reportReason, setReportReason] = useState('')
+  const [reportSubmitting, setReportSubmitting] = useState(false)
+  const [reportError, setReportError] = useState('')
+
+  useEffect(() => {
+    if (product && !pickupSpot) setPickupSpot(product.location)
+  }, [product, pickupSpot])
 
   const rentalDays = useMemo(() => {
     if (!pickupDate || !returnDate) return 1
@@ -93,11 +101,17 @@ export default function ProductDetailsPage() {
   }, [pickupDate, returnDate])
 
   if (!product) {
+    if (error) {
+      return <main className="product-not-found"><DatabaseState error={error} onRetry={() => { void refresh().catch(() => undefined) }} /></main>
+    }
+    if (isLoading || !hasLoaded) {
+      return <main className="product-not-found"><DatabaseState loading /></main>
+    }
     return (
       <main className="product-not-found">
         <PackageCheck size={42} />
         <h1>Listing not found</h1>
-        <p>This sample listing may have been removed.</p>
+        <p>This listing may have been removed or is no longer available.</p>
         <Link className="button button-dark" to="/explore"><ArrowLeft size={16} /> Back to marketplace</Link>
       </main>
     )
@@ -109,8 +123,7 @@ export default function ProductDetailsPage() {
   const deposit = depositValue(product.deposit)
   const totalDue = subtotal + deposit
   const saved = productIds.includes(product.id)
-  const mainPhoto = photo === 0 ? product.image : galleryPhotos[photo - 1]
-
+  const ownerInitials = product.owner.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()
   const showToast = (message: string) => {
     setToast(message)
     window.setTimeout(() => setToast(''), 3500)
@@ -138,7 +151,40 @@ export default function ProductDetailsPage() {
     } else {
       showToast(result.reason === 'self_message'
         ? 'You cannot message yourself about your own listing.'
-        : 'Could not open this demonstration conversation.')
+        : 'Could not open this conversation.')
+    }
+  }
+
+  const submitListingReport = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!student) {
+      navigate('/login')
+      return
+    }
+    if (product.ownerId === student.id) {
+      setReportError('You cannot report your own listing.')
+      return
+    }
+    if (!supabase) {
+      setReportError('Supabase is not configured. Reporting is unavailable.')
+      return
+    }
+    setReportSubmitting(true)
+    setReportError('')
+    try {
+      const { error: submissionError } = await supabase.from('listing_reports').insert({
+        listing_id: product.id,
+        reported_by: student.id,
+        reason: reportReason.trim(),
+      })
+      if (submissionError) throw submissionError
+      setReportOpen(false)
+      setReportReason('')
+      showToast('Report submitted for administrator review.')
+    } catch (failure) {
+      setReportError(failure instanceof Error ? failure.message : 'Could not submit the listing report.')
+    } finally {
+      setReportSubmitting(false)
     }
   }
 
@@ -150,9 +196,23 @@ export default function ProductDetailsPage() {
           <div className="detail-actions">
             <button type="button" onClick={() => {
               if (navigator.share) void navigator.share({ title: product.name, url: window.location.href })
-              else showToast('Copy this page URL to share this sample listing.')
+              else showToast('Copy this page URL to share this listing.')
             }}>Share</button>
-            <button type="button" className={saved ? 'saved' : ''} onClick={() => toggleWishlist(product.id)}><Heart size={15} fill={saved ? 'currentColor' : 'none'} />{saved ? 'Saved' : 'Save'}</button>
+            <button type="button" className={saved ? 'saved' : ''} onClick={() => {
+              if (!student) {
+                navigate('/login')
+                return
+              }
+              void toggleWishlist(student.id, product.id).catch((failure: unknown) => showToast(failure instanceof Error ? failure.message : 'Could not update your wishlist.'))
+            }}><Heart size={15} fill={saved ? 'currentColor' : 'none'} />{saved ? 'Saved' : 'Save'}</button>
+            <button type="button" onClick={() => {
+              if (!student) {
+                navigate('/login')
+                return
+              }
+              setReportOpen(true)
+              setReportError('')
+            }}><Flag size={14} /> Report</button>
           </div>
         </div>
 
@@ -160,38 +220,34 @@ export default function ProductDetailsPage() {
           <div className="detail-main-column">
             <section className="detail-gallery">
               <div className="detail-main-photo">
-                <GalleryPhoto src={mainPhoto} alt={`${product.name} sample listing`} />
-                <div className="detail-photo-labels"><span><BadgeCheck size={14} /> Sample Campus Listing</span><span><Star size={13} fill="currentColor" /> Sample rating {product.rating}</span></div>
-                <span className="photo-count">Sample photo {photo + 1} of 4</span>
+                <GalleryPhoto src={product.image} alt={product.name} />
+                <div className="detail-photo-labels"><span><BadgeCheck size={14} /> UPES Campus Listing</span><span><Star size={13} fill="currentColor" /> {product.rating === 'New' ? 'No reviews yet' : `${product.rating} / 5`}</span></div>
+                <span className="photo-count">Listing photo</span>
               </div>
               <div className="detail-thumbnails">
-                {[product.image, ...galleryPhotos].map((src, index) => (
-                  <button type="button" key={src} className={photo === index ? 'selected' : ''} onClick={() => setPhoto(index)} aria-label={`Show sample listing photo ${index + 1}`}>
-                    <GalleryPhoto src={src} alt="" />
-                  </button>
-                ))}
+                <div className="selected"><GalleryPhoto src={product.image} alt="" /></div>
               </div>
             </section>
 
             <section className="detail-summary detail-panel">
-              <div className="detail-tags"><span><BadgeCheck size={13} /> UPES demo listing</span><span><MapPin size={13} /> {product.location}</span></div>
+              <div className="detail-tags"><span><BadgeCheck size={13} /> {product.ownerVerified ? 'Verified student listing' : 'UPES student listing'}</span><span><MapPin size={13} /> {product.location}</span></div>
               <h1>{product.name}</h1>
-              <p>{product.description} This sample listing is part of the CampusLoop demonstration marketplace.</p>
+              <p>{product.description}</p>
               <div className="detail-spec-strip">
-                <div><small>Category</small><strong>{product.categoryLabel ?? (product.category === 'tech' ? 'Campus essentials' : product.category)}</strong><small>Sample listing</small></div>
-                <div><small>Daily rate</small><strong>{product.rate}</strong><small>Demo price</small></div>
-                <div><small>Peer rating</small><strong>{product.rating} / 5</strong><small>Sample data</small></div>
-                <div><small>Sample rentals</small><strong>{product.reviews}</strong><small>Demonstration count</small></div>
+                <div><small>Category</small><strong>{product.categoryLabel ?? product.category}</strong><small>Listing category</small></div>
+                <div><small>Daily rate</small><strong>{product.rate}</strong><small>Set by lender</small></div>
+                <div><small>Peer rating</small><strong>{product.rating === 'New' ? 'New' : `${product.rating} / 5`}</strong><small>{product.reviews} reviews</small></div>
+                <div><small>Pickup area</small><strong>{product.location}</strong><small>UPES Dehradun</small></div>
               </div>
             </section>
 
             <section className="detail-panel specifications-panel">
-              <div className="detail-section-heading"><h2>Item Specifications &amp; Inclusions</h2><span>Sample details</span></div>
+              <div className="detail-section-heading"><h2>Item Specifications &amp; Inclusions</h2><span>Listing details</span></div>
               <div className="spec-grid">
-                <article><h3><Check size={16} /> Listing condition</h3><p>{product.condition ? `${product.condition} · demo listing condition; confirm directly with the lender.` : 'Condition information is illustrative and should be confirmed directly with the lender before any real-world rental.'}</p></article>
-                <article><h3><PackageCheck size={16} /> Included with listing</h3><ul><li>{product.description}</li><li>Pickup coordinated at a UPES campus location</li><li>Sample listing details; item contents may vary</li></ul></article>
+                <article><h3><Check size={16} /> Listing condition</h3><p>{product.condition || 'Contact the lender to confirm the item condition.'}</p></article>
+                <article><h3><PackageCheck size={16} /> Included with listing</h3><ul><li>{product.description}</li><li>Pickup coordinated at a UPES campus location</li></ul></article>
                 <article><h3><Star size={16} /> Suggested for</h3><p>Short campus projects, student events, weekend activities, and other temporary needs.</p></article>
-                <article><h3><Info size={16} /> Demo information</h3><p>{product.availabilityStart ? `Listed availability: ${product.availabilityStart}${product.availabilityEnd ? ` to ${product.availabilityEnd}` : ''}. ` : ''}Product reviews and lender details are sample content only.</p></article>
+                <article><h3><Info size={16} /> Availability</h3><p>{product.availabilityStart ? `Available from ${product.availabilityStart}${product.availabilityEnd ? ` until ${product.availabilityEnd}` : ''}.` : product.status}</p></article>
                 {product.rentalRules?.length ? <article><h3><ShieldCheck size={16} /> Rental expectations</h3><ul>{product.rentalRules.map((rule) => <li key={rule}>{rule}</li>)}</ul></article> : null}
               </div>
             </section>
@@ -202,71 +258,82 @@ export default function ProductDetailsPage() {
                 <button type="button" className={descriptionTab === 'safety' ? 'active' : ''} onClick={() => setDescriptionTab('safety')}>Deposit &amp; commission</button>
               </div>
               {descriptionTab === 'story' ? (
-                <p>This demonstration listing represents gear shared between students at UPES Dehradun. Confirm condition, included accessories, availability, and handover details with the owner before arranging a rental.</p>
+                <p>Confirm condition, included accessories, availability, and handover details with the owner before arranging a rental.</p>
               ) : (
-                <div className="deposit-policy-note"><ShieldCheck size={18} /><p>A refundable deposit of {product.deposit} is shown separately from the rental. It is not platform revenue. The demonstration platform commission is {commissionPercent}% of the rental subtotal and is deducted from lender earnings.</p></div>
+                <div className="deposit-policy-note"><ShieldCheck size={18} /><p>A refundable deposit of {product.deposit} is shown separately from the rental. It is not platform revenue. The platform commission is {commissionPercent}% of the rental subtotal and is deducted from lender earnings.</p></div>
               )}
             </section>
 
             <section className="detail-panel pickup-panel">
-              <div className="detail-section-heading"><div><h2>Campus Pickup &amp; Exchange Spots</h2><p>Sample handover points at UPES Dehradun.</p></div><MapPin size={22} /></div>
+              <div className="detail-section-heading"><div><h2>Campus Pickup &amp; Exchange Spots</h2><p>Pickup location selected by the lender.</p></div><MapPin size={22} /></div>
               <div className="pickup-spots">
-                <article><small>Primary location · Sample</small><h3>Central Library Plaza</h3><p>Bidholi campus meeting point shown for the demonstration. Confirm availability with the lender.</p></article>
-                <article><small>Alternative location · Sample</small><h3>Food Court Hub 2</h3><p>Illustrative campus pickup location for this demo listing.</p></article>
+                <article><small>Pickup location</small><h3>{product.location}</h3><p>Confirm the handover time and meeting point with the lender.</p></article>
               </div>
             </section>
 
             <section className="detail-panel lender-panel">
-              <div className="lender-heading"><span>Sample student lender</span><span><BadgeCheck size={14} /> Demo profile</span></div>
+              <div className="lender-heading"><span>Student lender</span><span>{product.ownerVerified && <><BadgeCheck size={14} /> Verified student</>}</span></div>
               <div className="lender-profile">
-                <span className="lender-initials">RM</span>
-                <div><h3>Rohan Mehra</h3><p>UPES student profile · Sample details</p><small>Peer rating {product.rating} · {product.reviews} sample rentals</small></div>
+                {product.ownerAvatarUrl ? <img className="lender-avatar" src={product.ownerAvatarUrl} alt="" /> : <span className="lender-initials">{ownerInitials || 'UP'}</span>}
+                <div><h3>{product.owner}</h3><p>UPES Dehradun student</p><small>{product.rating === 'New' ? 'No reviews yet' : `Peer rating ${product.rating} · ${product.reviews} reviews`}</small></div>
               </div>
-              <p className="lender-disclaimer">Profile and activity metrics are illustrative prototype data, not verified account information.</p>
+              <p className="lender-disclaimer">Coordinate item condition and handover details with the lender before confirming a rental.</p>
             </section>
           </div>
 
           <aside className="booking-sidebar">
             <section className="booking-panel">
-              <div className="booking-price-head"><div><strong>{product.rate}</strong><span>/ day</span></div><span className="demo-price-badge">Sample price</span></div>
-              <p className="booking-sample-note">Sample listing price for demonstration only.</p>
+              <div className="booking-price-head"><div><strong>{product.rate}</strong><span>/ day</span></div><span className="demo-price-badge">Lender price</span></div>
               <form onSubmit={submitBooking}>
                 <div className="rental-date-box">
                   <div className="rental-date-heading"><strong>Rental Duration</strong><span>{rentalDays} {rentalDays === 1 ? 'day' : 'days'}</span></div>
                   <label><span><CalendarDays size={14} /> Pickup date</span><input type="date" required value={pickupDate} onChange={(event) => setPickupDate(event.target.value)} min={minimumPickupDate} max={product.availabilityEnd} /></label>
                   <label><span><CalendarDays size={14} /> Return date</span><input type="date" required value={returnDate} onChange={(event) => setReturnDate(event.target.value)} min={pickupDate || minimumPickupDate} max={product.availabilityEnd} /></label>
                   <label className="pickup-select-label"><span><MapPin size={14} /> Campus pickup spot</span>
-                    <select value={pickupSpot} onChange={(event) => setPickupSpot(event.target.value)}>
-                      <option>UPES Central Library Plaza (Bidholi)</option>
-                      <option>Food Court Hub 2</option>
-                      <option>Kandoli Shuttle Bay</option>
+                    <select value={pickupSpot || product.location} onChange={(event) => setPickupSpot(event.target.value)}>
+                      <option>{product.location}</option>
                     </select>
                   </label>
                 </div>
                 <div className="price-breakdown">
                   <div><span>Rental charge ({rentalDays} × {product.rate})</span><strong>{formatRupees(subtotal)}</strong></div>
                   <div><span>Refundable security deposit <small>Not platform revenue</small></span><strong>{formatRupees(deposit)}</strong></div>
-                  <div className="price-total"><span>Total due in this demo</span><strong>{formatRupees(totalDue)}</strong></div>
+                  <div className="price-total"><span>Total due</span><strong>{formatRupees(totalDue)}</strong></div>
                 </div>
                 <div className="commission-breakdown">
-                  <strong>Sample {commissionPercent}% platform commission</strong>
+                  <strong>{commissionPercent}% platform commission</strong>
                   <span>{formatRupees(commission)} from rental charge · deducted from lender payout</span>
-                  <span>Sample lender earnings: {formatRupees(lenderNet)}</span>
+                  <span>Estimated lender earnings: {formatRupees(lenderNet)}</span>
                 </div>
                 <button className="button button-dark booking-submit" type="submit">
                   <>Rent Now <ChevronRight size={17} /></>
                 </button>
-                <p className="no-payment-note">Next, choose hourly, daily, or weekly pricing and confirm your dates. Payment is simulated.</p>
+                <p className="no-payment-note">Next, choose hourly, daily, or weekly pricing and confirm your dates. Payment remains simulated.</p>
               </form>
               <button className="contact-lender-button" type="button" onClick={contactLender}>
-                <MessageCircle size={16} /> Message sample lender
+                <MessageCircle size={16} /> Message lender
               </button>
-              <div className="booking-trust-row"><span><ShieldCheck size={15} /> Deposit kept separate</span><span><BadgeCheck size={15} /> Demo profile</span></div>
+              <div className="booking-trust-row"><span><ShieldCheck size={15} /> Deposit kept separate</span><span><BadgeCheck size={15} /> {product.ownerVerified ? 'Verified student' : 'Student lender'}</span></div>
               <p className="booking-location"><MapPin size={14} /> Pickup: {pickupSpot}</p>
             </section>
           </aside>
         </div>
       </div>
+      {reportOpen && (
+        <div className="detail-report-backdrop" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget && !reportSubmitting) setReportOpen(false)
+        }}>
+          <section className="detail-report-dialog" role="dialog" aria-modal="true" aria-labelledby="listing-report-title">
+            <h2 id="listing-report-title">Report this listing</h2>
+            <p>Reports are reviewed by CampusLoop administrators. Do not include private or financial information.</p>
+            <form onSubmit={(event) => void submitListingReport(event)}>
+              <label className="form-field"><span>Reason for report</span><textarea required minLength={5} maxLength={500} value={reportReason} onChange={(event) => setReportReason(event.target.value)} placeholder="Describe the issue (5–500 characters)" /></label>
+              {reportError && <p className="form-error" role="alert">{reportError}</p>}
+              <div><button className="button button-light" type="button" disabled={reportSubmitting} onClick={() => setReportOpen(false)}>Cancel</button><button className="button button-dark" type="submit" disabled={reportSubmitting}>{reportSubmitting ? 'Submitting…' : 'Submit report'}</button></div>
+            </form>
+          </section>
+        </div>
+      )}
       {toast && <div className="toast-message" role="status"><Check size={18} />{toast}</div>}
     </main>
   )
